@@ -29,9 +29,9 @@ import com.shozaib.zoro.ui.LibraryScreen
 import com.shozaib.zoro.ui.MiniPlayer
 import com.shozaib.zoro.ui.NowPlayingScreen
 import com.shozaib.zoro.ui.PlaylistScreen
+import com.shozaib.zoro.ui.YtWebScreen
 import com.shozaib.zoro.ui.Zoro
 import com.shozaib.zoro.ui.ZoroTheme
-import com.shozaib.zoro.ui.YtWebScreen
 
 class MainActivity : ComponentActivity() {
     private val playback get() = (application as ZoroApplication).playback
@@ -90,7 +90,6 @@ fun ZoroRoot() {
                 r == "np" -> NowPlayingScreen(vm, ui, pad) { pop() }
                 r.startsWith("pl:") -> PlaylistScreen(r.removePrefix("pl:").toLong(), vm, ui, pad) { pop() }
             }
-        }
         }
     }
 }
