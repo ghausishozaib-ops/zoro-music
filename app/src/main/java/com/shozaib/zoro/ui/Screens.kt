@@ -1,332 +1,428 @@
 package com.shozaib.zoro.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.shozaib.zoro.R
+import androidx.compose.ui.unit.sp
+import com.shozaib.zoro.data.PlaylistWithCount
 import com.shozaib.zoro.data.SongEntity
+import com.shozaib.zoro.playback.PlaybackManager
 import com.shozaib.zoro.playback.PlayerUi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.max
 
-@Composable
-private fun PrimaryButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = modifier,
-        colors = ButtonDefaults.buttonColors(containerColor = Zoro.Green, contentColor = Zoro.Black),
-    ) { Text(label.uppercase(), style = MaterialTheme.typography.labelLarge) }
+object ZIcons {
+    val Play: ImageVector get() = Icons.Filled.PlayArrow
+    val Pause: ImageVector get() = Icons.Filled.Pause
+    val Next: ImageVector get() = Icons.Filled.SkipNext
+    val Prev: ImageVector get() = Icons.Filled.SkipPrevious
+    val Shuffle: ImageVector get() = Icons.Filled.Shuffle
+    val Repeat: ImageVector get() = Icons.Filled.Repeat
+    val RepeatOne: ImageVector get() = Icons.Filled.RepeatOne
+    val Fav: ImageVector get() = Icons.Filled.Favorite
+    val FavOff: ImageVector get() = Icons.Filled.FavoriteBorder
+    val Add: ImageVector get() = Icons.Filled.Add
+    val More: ImageVector get() = Icons.Filled.MoreVert
+    val Back: ImageVector get() = Icons.AutoMirrored.Filled.ArrowBack
+    val Down: ImageVector get() = Icons.Filled.KeyboardArrowDown
+    val Note: ImageVector get() = Icons.Filled.MusicNote
+    val Library: ImageVector get() = Icons.Filled.LibraryMusic
+    val Home: ImageVector get() = Icons.Filled.Home
+    val Web: ImageVector get() = Icons.Filled.Public
 }
 
-@Composable
-private fun GhostButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Zoro.Emerald),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Zoro.Green),
-    ) { Text(label.uppercase(), style = MaterialTheme.typography.labelLarge) }
+fun formatMs(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    val m = s / 60
+    val h = m / 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m % 60, s % 60) else "%d:%02d".format(m, s % 60)
 }
 
-@Composable
-private fun SmallTopBar(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(ZIcons.Back, "Back", tint = Zoro.Text) }
-        Text(title, style = MaterialTheme.typography.titleLarge, color = Zoro.Text, modifier = Modifier.weight(1f))
-        trailing()
+object ArtLoader {
+    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+
+    fun load(path: String, maxPx: Int): Bitmap? {
+        val key = "$path@$maxPx"
+        cache.get(key)?.let { return it }
+        if (!File(path).exists()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPx) sample *= 2
+        val bmp = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        cache.put(key, bmp)
+        return bmp
     }
 }
 
-// ------------------------------------------------------------------ HOME
-
 @Composable
-fun HomeScreen(
-    vm: AppViewModel,
-    ui: PlayerUi,
-    pad: PaddingValues,
-    openPlaylist: (Long) -> Unit,
-    openLibrary: () -> Unit,
-    openYtWeb: () -> Unit,
+fun Artwork(
+    path: String?,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    maxPx: Int = 400,
 ) {
-    val playlists by vm.playlists.collectAsStateWithLifecycle()
-    val played by vm.recentPlayed.collectAsStateWithLifecycle()
-    val added by vm.recentAdded.collectAsStateWithLifecycle()
-    var showCreate by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(PersistentOpenDocuments()) { uris ->
-        if (uris.isNotEmpty()) vm.importToLibrary(uris)
+    val bmp by produceState<ImageBitmap?>(null, path, maxPx) {
+        value = if (path == null) null else withContext(Dispatchers.IO) { ArtLoader.load(path, maxPx)?.asImageBitmap() }
     }
-
-    Box(Modifier.fillMaxSize()) {
-        Image(
-            painterResource(R.drawable.zoro_swords), null,
-            Modifier.size(300.dp).align(Alignment.TopEnd).offset(x = 80.dp, y = 30.dp),
-            alpha = 0.10f,
-        )
-        LazyColumn(contentPadding = pad, modifier = Modifier.fillMaxSize()) {
-            item {
-                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 20.dp)) {
-                    Text("ZORO", style = MaterialTheme.typography.displayLarge, color = Zoro.Text)
-                    Spacer(Modifier.height(4.dp))
-                    Text("THREE SWORDS · ONE SANCTUARY", style = MaterialTheme.typography.labelSmall, color = Zoro.Green)
-                }
-            }
-            item {
-                Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PrimaryButton("Shuffle all", Modifier.weight(1f)) { vm.shuffleAll() }
-                    GhostButton("Add music", Modifier.weight(1f)) { picker.launch(AUDIO_MIME_TYPES) }
-                }
-                Spacer(Modifier.height(8.dp))
-                GhostButton("All songs", Modifier.padding(horizontal = 20.dp).fillMaxWidth()) { openLibrary() }
-                Spacer(Modifier.height(8.dp))
-                GhostButton("YT Music · Brave", Modifier.padding(horizontal = 20.dp).fillMaxWidth()) { openYtWeb() }
-                Spacer(Modifier.height(20.dp))
-            }
-
-            if (played.isNotEmpty()) {
-                item { SectionTitle("Recently played") }
-                item { SongRowList(played) { vm.playback.play(played, it.id, ui.shuffle) } }
-            }
-
-            item { SectionTitle("My playlists") }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(playlists, key = { it.playlist.id }) { p -> PlaylistCard(p) { openPlaylist(p.playlist.id) } }
-                    item { NewPlaylistCard { showCreate = true } }
-                }
-            }
-
-            if (added.isNotEmpty()) {
-                item { Spacer(Modifier.height(12.dp)); SectionTitle("Recently added") }
-                item { SongRowList(added) { vm.playback.play(added, it.id, ui.shuffle) } }
-            }
-            item {
-                Spacer(Modifier.height(16.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    PoweredByFooter()
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-        }
-    }
-
-    if (showCreate) {
-        NameDialog(
-            title = "New playlist", initial = "", confirmLabel = "Create", withCover = true,
-            onDismiss = { showCreate = false },
-            onConfirm = { name, cover -> vm.createPlaylist(name, cover); showCreate = false },
-        )
-    }
-}
-
-@Composable
-private fun SongRowList(songs: List<SongEntity>, onClick: (SongEntity) -> Unit) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        items(songs, key = { it.id }) { s -> SongCard(s) { onClick(s) } }
-    }
-}
-
-// ------------------------------------------------------------------ LIBRARY
-
-@Composable
-fun LibraryScreen(vm: AppViewModel, ui: PlayerUi, pad: PaddingValues, onBack: () -> Unit) {
-    val all by vm.songs.collectAsStateWithLifecycle()
-    val favs by vm.favourites.collectAsStateWithLifecycle()
-    val playlists by vm.playlists.collectAsStateWithLifecycle()
-    var onlyFav by remember { mutableStateOf(false) }
-    var addTarget by remember { mutableStateOf<SongEntity?>(null) }
-    var newPlaylistFor by remember { mutableStateOf<SongEntity?>(null) }
-    val list = if (onlyFav) favs else all
-    val picker = rememberLauncherForActivityResult(PersistentOpenDocuments()) { uris ->
-        if (uris.isNotEmpty()) vm.importToLibrary(uris)
-    }
-
-    Column(Modifier.fillMaxSize().padding(pad)) {
-        SmallTopBar("Library", onBack) {
-            IconButton(onClick = { picker.launch(AUDIO_MIME_TYPES) }) { Icon(ZIcons.Add, "Add music", tint = Zoro.Green) }
-        }
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val chipColors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = Zoro.Emerald, selectedLabelColor = Zoro.Text,
-                labelColor = Zoro.Muted, containerColor = Zoro.Charcoal,
-            )
-            FilterChip(selected = !onlyFav, onClick = { onlyFav = false }, label = { Text("All (${all.size})") }, colors = chipColors)
-            FilterChip(selected = onlyFav, onClick = { onlyFav = true }, label = { Text("Favourites (${favs.size})") }, colors = chipColors)
-        }
-        if (list.isEmpty()) {
-            EmptyState(if (onlyFav) "No favourites yet." else "No music yet. Tap + to import songs from your phone.")
-        } else {
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(list, key = { it.id }) { s ->
-                    SongRow(
-                        s, ui.mediaId == s.id,
-                        onClick = { vm.playback.play(list, s.id, ui.shuffle) },
-                        menu = listOf(
-                            "Add to playlist" to { addTarget = s },
-                            (if (s.isFavourite) "Remove favourite" else "Favourite") to { vm.toggleFavourite(s) },
-                            "Remove from library" to { vm.deleteFromLibrary(s) },
-                        ),
-                    )
-                }
-            }
-        }
-    }
-
-    addTarget?.let { song ->
-        ChoosePlaylistDialog(
-            playlists,
-            onPick = { vm.addSongToPlaylist(it, song); addTarget = null },
-            onNew = { newPlaylistFor = song; addTarget = null },
-            onDismiss = { addTarget = null },
-        )
-    }
-    newPlaylistFor?.let { song ->
-        NameDialog(
-            "New playlist", "", "Create", true,
-            onDismiss = { newPlaylistFor = null },
-            onConfirm = { name, cover -> vm.createPlaylist(name, cover, thenAdd = song); newPlaylistFor = null },
-        )
-    }
-}
-
-@Composable
-private fun EmptyState(text: String) {
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = Zoro.Muted, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-// ------------------------------------------------------------------ PLAYLIST
-
-@Composable
-fun PlaylistScreen(id: Long, vm: AppViewModel, ui: PlayerUi, pad: PaddingValues, onBack: () -> Unit) {
-    val playlist by remember(id) { vm.playlist(id) }.collectAsStateWithLifecycle(initialValue = null)
-    val songs by remember(id) { vm.playlistSongs(id) }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val playlists by vm.playlists.collectAsStateWithLifecycle()
-    var showRename by remember { mutableStateOf(false) }
-    var showDelete by remember { mutableStateOf(false) }
-    var addTarget by remember { mutableStateOf<SongEntity?>(null) }
-
-    val songPicker = rememberLauncherForActivityResult(PersistentOpenDocuments()) { uris ->
-        if (uris.isNotEmpty()) vm.importToPlaylist(id, uris)
-    }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) vm.setCover(id, uri)
-    }
-
-    val pl = playlist
-    if (pl == null) { Box(Modifier.fillMaxSize()); return }
-
-    Column(Modifier.fillMaxSize().padding(pad)) {
-        SmallTopBar("Playlist", onBack) {
-            RowMenu(
-                listOf(
-                    "Rename" to { showRename = true },
-                    "Change cover" to { coverPicker.launch("image/*") },
-                    "Delete playlist" to { showDelete = true },
+    Box(
+        modifier
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(Zoro.Violet.copy(alpha = 0.25f), Zoro.Charcoal, Zoro.Emerald.copy(alpha = 0.22f)),
                 ),
-            )
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        val b = bmp
+        if (b != null) {
+            Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Icon(ZIcons.Note, null, tint = Zoro.Green.copy(alpha = 0.7f), modifier = Modifier.fillMaxSize(0.4f))
         }
-        LazyColumn(Modifier.fillMaxSize()) {
-            item {
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Artwork(pl.coverPath, Modifier.size(128.dp), maxPx = 400)
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text(pl.name, style = MaterialTheme.typography.headlineMedium, color = Zoro.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${songs.size} songs", color = Zoro.Muted, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+fun PulseRing(playing: Boolean, modifier: Modifier = Modifier, corner: Dp = 24.dp, content: @Composable () -> Unit) {
+    val phase = if (playing) {
+        rememberInfiniteTransition(label = "pulse").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing), RepeatMode.Restart),
+            label = "phase",
+        ).value
+    } else 0f
+    val pad = 22.dp
+    val auraBrush = Brush.sweepGradient(
+        listOf(
+            Zoro.Green.copy(alpha = if (playing) 0.70f else 0.28f),
+            Zoro.Violet.copy(alpha = if (playing) 0.65f else 0.24f),
+            Zoro.Crimson.copy(alpha = if (playing) 0.55f else 0.20f),
+            Zoro.Green.copy(alpha = if (playing) 0.70f else 0.28f),
+        ),
+    )
+    Box(
+        modifier
+            .drawBehind {
+                val p = pad.toPx()
+                val r = corner.toPx()
+                val half = p / 2f
+                drawRoundRect(
+                    brush = auraBrush,
+                    topLeft = Offset(half, half),
+                    size = Size(size.width - p, size.height - p),
+                    cornerRadius = CornerRadius(r + half),
+                    style = Stroke(2.dp.toPx()),
+                )
+                if (playing) {
+                    for (k in 0..1) {
+                        val t = (phase + k * 0.5f) % 1f
+                        val e = t * half
+                        drawRoundRect(
+                            brush = auraBrush,
+                            topLeft = Offset(half - e, half - e),
+                            size = Size(size.width - p + 2 * e, size.height - p + 2 * e),
+                            cornerRadius = CornerRadius(r + half + e),
+                            style = Stroke((1f - t) * 2.6.dp.toPx()),
+                        )
                     }
                 }
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PrimaryButton("Shuffle", Modifier.weight(1f)) { vm.playback.play(songs, null, true) }
-                    GhostButton("Play", Modifier.weight(1f)) { vm.playback.play(songs, null, false) }
-                }
-                GhostButton("Add songs", Modifier.padding(horizontal = 20.dp).fillMaxWidth()) {
-                    songPicker.launch(AUDIO_MIME_TYPES)
-                }
-                Spacer(Modifier.height(8.dp))
             }
-            if (songs.isEmpty()) {
-                item {
+            .padding(pad),
+    ) { content() }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .width(4.dp)
+                .height(18.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Brush.verticalGradient(listOf(Zoro.Green, Zoro.Violet, Zoro.Crimson))),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(text.uppercase(), style = MaterialTheme.typography.labelLarge, color = Zoro.Text, modifier = Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun RowMenu(items: List<Pair<String, () -> Unit>>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(ZIcons.More, "More", tint = Zoro.Muted) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Zoro.Charcoal) {
+            items.forEach { (label, action) ->
+                DropdownMenuItem(
+                    text = { Text(label, color = Zoro.Text) },
+                    onClick = { open = false; action() },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SongRow(
+    song: SongEntity,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    menu: List<Pair<String, () -> Unit>>,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 20.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Artwork(song.artPath, Modifier.size(50.dp), maxPx = 120)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                song.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (isCurrent) Zoro.Green else if (song.missing) Zoro.Muted else Zoro.Text,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                if (song.missing) "File missing, moved or deleted" else song.artist,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (song.missing) Zoro.Crimson else Zoro.Muted,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        if (song.durationMs > 0 && !song.missing) {
+            Text(formatMs(song.durationMs), color = Zoro.Muted, style = MaterialTheme.typography.bodyMedium)
+        }
+        RowMenu(menu)
+    }
+}
+
+@Composable
+fun SongCard(song: SongEntity, onClick: () -> Unit) {
+    Column(Modifier.width(136.dp).clickable(onClick = onClick)) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Zoro.Line),
+            color = Zoro.Charcoal,
+        ) {
+            Artwork(song.artPath, Modifier.size(136.dp), RoundedCornerShape(14.dp), maxPx = 300)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Text, style = MaterialTheme.typography.titleMedium)
+        Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Muted, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+fun PlaylistCard(p: PlaylistWithCount, onClick: () -> Unit) {
+    Column(Modifier.width(136.dp).clickable(onClick = onClick)) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Zoro.Violet.copy(alpha = 0.4f)),
+            color = Zoro.Charcoal,
+        ) {
+            Artwork(p.playlist.coverPath, Modifier.size(136.dp), RoundedCornerShape(14.dp), maxPx = 300)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(p.playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Text, style = MaterialTheme.typography.titleMedium)
+        Text("${p.songCount} songs", color = Zoro.Muted, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+fun NewPlaylistCard(onClick: () -> Unit) {
+    Column(Modifier.width(136.dp).clickable(onClick = onClick)) {
+        Surface(
+            modifier = Modifier.size(136.dp),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Zoro.AuraBorder),
+            color = Zoro.SurfaceElevated,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(ZIcons.Add, null, tint = Zoro.Green, modifier = Modifier.size(38.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("New playlist", color = Zoro.Green, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+fun MiniPlayer(ui: PlayerUi, pm: PlaybackManager, onOpen: () -> Unit) {
+    var pos by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(ui.isPlaying, ui.mediaId) {
+        while (true) {
+            pos = pm.positionMs()
+            if (!ui.isPlaying) break
+            delay(1000)
+        }
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .clickable(onClick = onOpen),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Zoro.AuraBorder),
+        color = Zoro.SurfaceElevated,
+    ) {
+        Column {
+            LinearProgressIndicator(
+                progress = { if (ui.durationMs > 0) (pos.toFloat() / ui.durationMs).coerceIn(0f, 1f) else 0f },
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                color = Zoro.Green,
+                trackColor = Zoro.Line,
+            )
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(ui.artPath, Modifier.size(44.dp), RoundedCornerShape(10.dp), maxPx = 120)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(ui.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Text, style = MaterialTheme.typography.titleMedium)
+                    Text(ui.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Muted, style = MaterialTheme.typography.bodyMedium)
+                }
+                IconButton(onClick = { pm.togglePlay() }) {
+                    Icon(if (ui.playWhenReady) ZIcons.Pause else ZIcons.Play, "Play/Pause", tint = Zoro.Green)
+                }
+                IconButton(onClick = { pm.next() }) { Icon(ZIcons.Next, "Next", tint = Zoro.Text) }
+            }
+        }
+    }
+}
+
+@Composable
+fun ZoroBottomBar(
+    currentRoute: String,
+    onSelect: (String) -> Unit,
+) {
+    val tabs = listOf(
+        Triple("home", "Home", ZIcons.Home),
+        Triple("library", "Library", ZIcons.Library),
+        Triple("ytweb", "YT Web", ZIcons.Web),
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+        color = Zoro.Charcoal.copy(alpha = 0.98f),
+        border = BorderStroke(0.5.dp, Zoro.Line),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { (route, label, icon) ->
+                val selected = currentRoute == route || (route == "home" && currentRoute.startsWith("pl:"))
+                val accent = when (route) {
+                    "library" -> Zoro.Violet
+                    "ytweb" -> Zoro.Crimson
+                    else -> Zoro.Green
+                }
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .clickable { onSelect(route) }
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(icon, label, tint = if (selected) accent else Zoro.Muted, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        "Empty playlist. Tap “Add songs” to import audio from your phone.",
-                        color = Zoro.Muted, modifier = Modifier.padding(20.dp),
+                        label,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) Zoro.Text else Zoro.Muted,
                     )
                 }
             }
-            items(songs, key = { it.id }) { s ->
-                SongRow(
-                    s, ui.mediaId == s.id,
-                    onClick = { vm.playback.play(songs, s.id, ui.shuffle) },
-                    menu = listOf(
-                        "Add to another playlist" to { addTarget = s },
-                        (if (s.isFavourite) "Remove favourite" else "Favourite") to { vm.toggleFavourite(s) },
-                        "Remove from this playlist" to { vm.removeFromPlaylist(id, s) },
-                    ),
-                )
-            }
-            item { Spacer(Modifier.height(24.dp)) }
         }
-    }
-
-    if (showRename) {
-        NameDialog("Rename playlist", pl.name, "Save", false, { showRename = false }) { name, _ ->
-            vm.renamePlaylist(id, name); showRename = false
-        }
-    }
-    if (showDelete) {
-        ConfirmDialog("Delete playlist?", "“${pl.name}” will be deleted. Your songs stay in the library.", "Delete",
-            onDismiss = { showDelete = false }) {
-            showDelete = false
-            vm.deletePlaylist(id)
-            onBack()
-        }
-    }
-    addTarget?.let { song ->
-        ChoosePlaylistDialog(
-            playlists.filter { it.playlist.id != id },
-            onPick = { vm.addSongToPlaylist(it, song); addTarget = null },
-            onNew = { addTarget = null },
-            onDismiss = { addTarget = null },
-        )
     }
 }
