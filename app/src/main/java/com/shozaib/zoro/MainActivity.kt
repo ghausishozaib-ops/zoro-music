@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,8 +30,10 @@ import com.shozaib.zoro.ui.LibraryScreen
 import com.shozaib.zoro.ui.MiniPlayer
 import com.shozaib.zoro.ui.NowPlayingScreen
 import com.shozaib.zoro.ui.PlaylistScreen
+import com.shozaib.zoro.ui.YtWebHolder
 import com.shozaib.zoro.ui.YtWebScreen
 import com.shozaib.zoro.ui.Zoro
+import com.shozaib.zoro.ui.ZoroBottomBar
 import com.shozaib.zoro.ui.ZoroTheme
 
 class MainActivity : ComponentActivity() {
@@ -48,8 +51,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        playback.disconnect() // service keeps playing; this just frees the binding
+        playback.disconnect()
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) YtWebHolder.release()
+        super.onDestroy()
     }
 }
 
@@ -58,11 +66,17 @@ fun ZoroRoot() {
     val vm: AppViewModel = viewModel()
     val ui by vm.playback.state.collectAsStateWithLifecycle()
 
-    // navigation stack encoded as "home,pl:3,np" so it survives rotation
     var stack by rememberSaveable { mutableStateOf("home") }
     val route = stack.substringAfterLast(',')
-    fun push(r: String) { stack = "$stack,$r" }
-    fun pop() { if (stack.contains(',')) stack = stack.substringBeforeLast(',') }
+    fun push(r: String) {
+        if (route != r) stack = "$stack,$r"
+    }
+    fun switchTab(r: String) {
+        stack = if (r == "home") "home" else "home,$r"
+    }
+    fun pop() {
+        if (stack.contains(',')) stack = stack.substringBeforeLast(',')
+    }
     BackHandler(enabled = stack.contains(',')) { pop() }
 
     val ctx = LocalContext.current
@@ -75,18 +89,25 @@ fun ZoroRoot() {
 
     Scaffold(
         containerColor = Zoro.Black,
-        bottomBar = { if (ui.hasMedia && route != "np") MiniPlayer(ui, vm.playback) { push("np") } },
+        bottomBar = {
+            if (route != "np") {
+                Column {
+                    if (ui.hasMedia) MiniPlayer(ui, vm.playback) { push("np") }
+                    ZoroBottomBar(currentRoute = route, onSelect = { switchTab(it) })
+                }
+            }
+        },
     ) { pad ->
         Crossfade(targetState = route, animationSpec = tween(220), label = "route") { r ->
             when {
                 r == "home" -> HomeScreen(
                     vm, ui, pad,
                     openPlaylist = { push("pl:$it") },
-                    openLibrary = { push("library") },
-                    openYtWeb = { push("ytweb") },
+                    openLibrary = { switchTab("library") },
+                    openYtWeb = { switchTab("ytweb") },
                 )
-                r == "library" -> LibraryScreen(vm, ui, pad) { pop() }
-                r == "ytweb" -> YtWebScreen(pad) { pop() }
+                r == "library" -> LibraryScreen(vm, ui, pad) { switchTab("home") }
+                r == "ytweb" -> YtWebScreen(pad)
                 r == "np" -> NowPlayingScreen(vm, ui, pad) { pop() }
                 r.startsWith("pl:") -> PlaylistScreen(r.removePrefix("pl:").toLong(), vm, ui, pad) { pop() }
             }
