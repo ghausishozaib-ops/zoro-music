@@ -80,6 +80,7 @@ fun HomeScreen(
     pad: PaddingValues,
     openPlaylist: (Long) -> Unit,
     openLibrary: () -> Unit,
+    openYtWeb: () -> Unit,
 ) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val played by vm.recentPlayed.collectAsStateWithLifecycle()
@@ -110,6 +111,8 @@ fun HomeScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 GhostButton("All songs", Modifier.padding(horizontal = 20.dp).fillMaxWidth()) { openLibrary() }
+                Spacer(Modifier.height(8.dp))
+                GhostButton("YT Music · Brave", Modifier.padding(horizontal = 20.dp).fillMaxWidth()) { openYtWeb() }
                 Spacer(Modifier.height(20.dp))
             }
 
@@ -133,7 +136,13 @@ fun HomeScreen(
                 item { Spacer(Modifier.height(12.dp)); SectionTitle("Recently added") }
                 item { SongRowList(added) { vm.playback.play(added, it.id, ui.shuffle) } }
             }
-            item { Spacer(Modifier.height(24.dp)) }
+            item {
+                Spacer(Modifier.height(16.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    PoweredByFooter()
+                }
+                Spacer(Modifier.height(16.dp))
+            }
         }
     }
 
@@ -235,89 +244,4 @@ fun PlaylistScreen(id: Long, vm: AppViewModel, ui: PlayerUi, pad: PaddingValues,
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     var showRename by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
-    var addTarget by remember { mutableStateOf<SongEntity?>(null) }
-
-    val songPicker = rememberLauncherForActivityResult(PersistentOpenDocuments()) { uris ->
-        if (uris.isNotEmpty()) vm.importToPlaylist(id, uris)
-    }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) vm.setCover(id, uri)
-    }
-
-    val pl = playlist
-    if (pl == null) { Box(Modifier.fillMaxSize()); return }
-
-    Column(Modifier.fillMaxSize().padding(pad)) {
-        SmallTopBar("Playlist", onBack) {
-            RowMenu(
-                listOf(
-                    "Rename" to { showRename = true },
-                    "Change cover" to { coverPicker.launch("image/*") },
-                    "Delete playlist" to { showDelete = true },
-                ),
-            )
-        }
-        LazyColumn(Modifier.fillMaxSize()) {
-            item {
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Artwork(pl.coverPath, Modifier.size(128.dp), maxPx = 400)
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text(pl.name, style = MaterialTheme.typography.headlineMedium, color = Zoro.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${songs.size} songs", color = Zoro.Muted, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PrimaryButton("Shuffle", Modifier.weight(1f)) { vm.playback.play(songs, null, true) }
-                    GhostButton("Play", Modifier.weight(1f)) { vm.playback.play(songs, null, false) }
-                }
-                GhostButton("Add songs", Modifier.padding(horizontal = 20.dp).fillMaxWidth()) {
-                    songPicker.launch(AUDIO_MIME_TYPES)
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            if (songs.isEmpty()) {
-                item {
-                    Text(
-                        "Empty playlist. Tap “Add songs” to import audio from your phone.",
-                        color = Zoro.Muted, modifier = Modifier.padding(20.dp),
-                    )
-                }
-            }
-            items(songs, key = { it.id }) { s ->
-                SongRow(
-                    s, ui.mediaId == s.id,
-                    onClick = { vm.playback.play(songs, s.id, ui.shuffle) },
-                    menu = listOf(
-                        "Add to another playlist" to { addTarget = s },
-                        (if (s.isFavourite) "Remove favourite" else "Favourite") to { vm.toggleFavourite(s) },
-                        "Remove from this playlist" to { vm.removeFromPlaylist(id, s) },
-                    ),
-                )
-            }
-            item { Spacer(Modifier.height(24.dp)) }
-        }
-    }
-
-    if (showRename) {
-        NameDialog("Rename playlist", pl.name, "Save", false, { showRename = false }) { name, _ ->
-            vm.renamePlaylist(id, name); showRename = false
-        }
-    }
-    if (showDelete) {
-        ConfirmDialog("Delete playlist?", "“${pl.name}” will be deleted. Your songs stay in the library.", "Delete",
-            onDismiss = { showDelete = false }) {
-            showDelete = false
-            vm.deletePlaylist(id)
-            onBack()
-        }
-    }
-    addTarget?.let { song ->
-        ChoosePlaylistDialog(
-            playlists.filter { it.playlist.id != id },
-            onPick = { vm.addSongToPlaylist(it, song); addTarget = null },
-            onNew = { addTarget = null },
-            onDismiss = { addTarget = null },
-        )
-    }
-}
+    var addTarget by remember { mutableStateOf
