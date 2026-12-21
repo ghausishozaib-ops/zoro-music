@@ -31,6 +31,7 @@ import com.shozaib.zoro.ui.NowPlayingScreen
 import com.shozaib.zoro.ui.PlaylistScreen
 import com.shozaib.zoro.ui.Zoro
 import com.shozaib.zoro.ui.ZoroTheme
+import com.shozaib.zoro.ui.YtWebScreen
 
 class MainActivity : ComponentActivity() {
     private val playback get() = (application as ZoroApplication).playback
