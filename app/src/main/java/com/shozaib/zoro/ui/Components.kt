@@ -9,7 +9,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,12 +31,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -48,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,9 +75,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.shozaib.zoro.data.PlaylistWithCount
 import com.shozaib.zoro.data.SongEntity
 import com.shozaib.zoro.playback.PlaybackManager
@@ -85,7 +90,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
 
-/** All icons used by the app, imported in one place. */
 object ZIcons {
     val Play: ImageVector get() = Icons.Filled.PlayArrow
     val Pause: ImageVector get() = Icons.Filled.Pause
@@ -102,6 +106,8 @@ object ZIcons {
     val Down: ImageVector get() = Icons.Filled.KeyboardArrowDown
     val Note: ImageVector get() = Icons.Filled.MusicNote
     val Library: ImageVector get() = Icons.Filled.LibraryMusic
+    val Home: ImageVector get() = Icons.Filled.Home
+    val Web: ImageVector get() = Icons.Filled.Public
 }
 
 fun formatMs(ms: Long): String {
@@ -110,8 +116,6 @@ fun formatMs(ms: Long): String {
     val h = m / 60
     return if (h > 0) "%d:%02d:%02d".format(h, m % 60, s % 60) else "%d:%02d".format(m, s % 60)
 }
-
-// ---------- artwork ----------
 
 object ArtLoader {
     private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
@@ -136,7 +140,7 @@ object ArtLoader {
 fun Artwork(
     path: String?,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(10.dp),
+    shape: Shape = RoundedCornerShape(12.dp),
     maxPx: Int = 400,
 ) {
     val bmp by produceState<ImageBitmap?>(null, path, maxPx) {
@@ -145,19 +149,22 @@ fun Artwork(
     Box(
         modifier
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Zoro.Charcoal, Color(0xFF0D1A12)))),
+            .background(
+                Brush.linearGradient(
+                    listOf(Zoro.Violet.copy(alpha = 0.25f), Zoro.Charcoal, Zoro.Emerald.copy(alpha = 0.22f)),
+                ),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         val b = bmp
         if (b != null) {
             Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
-            Icon(ZIcons.Note, null, tint = Zoro.Emerald.copy(alpha = 0.6f), modifier = Modifier.fillMaxSize(0.4f))
+            Icon(ZIcons.Note, null, tint = Zoro.Green.copy(alpha = 0.7f), modifier = Modifier.fillMaxSize(0.4f))
         }
     }
 }
 
-/** Soft green rings that expand from the artwork while music plays. */
 @Composable
 fun PulseRing(playing: Boolean, modifier: Modifier = Modifier, corner: Dp = 24.dp, content: @Composable () -> Unit) {
     val phase = if (playing) {
@@ -169,6 +176,14 @@ fun PulseRing(playing: Boolean, modifier: Modifier = Modifier, corner: Dp = 24.d
         ).value
     } else 0f
     val pad = 22.dp
+    val auraBrush = Brush.sweepGradient(
+        listOf(
+            Zoro.Green.copy(alpha = if (playing) 0.70f else 0.28f),
+            Zoro.Violet.copy(alpha = if (playing) 0.65f else 0.24f),
+            Zoro.Crimson.copy(alpha = if (playing) 0.55f else 0.20f),
+            Zoro.Green.copy(alpha = if (playing) 0.70f else 0.28f),
+        ),
+    )
     Box(
         modifier
             .drawBehind {
@@ -176,22 +191,22 @@ fun PulseRing(playing: Boolean, modifier: Modifier = Modifier, corner: Dp = 24.d
                 val r = corner.toPx()
                 val half = p / 2f
                 drawRoundRect(
-                    Zoro.Green.copy(alpha = if (playing) 0.28f else 0.10f),
+                    brush = auraBrush,
                     topLeft = Offset(half, half),
                     size = Size(size.width - p, size.height - p),
                     cornerRadius = CornerRadius(r + half),
-                    style = Stroke(1.5.dp.toPx()),
+                    style = Stroke(2.dp.toPx()),
                 )
                 if (playing) {
                     for (k in 0..1) {
                         val t = (phase + k * 0.5f) % 1f
                         val e = t * half
                         drawRoundRect(
-                            Zoro.Green.copy(alpha = (1f - t) * 0.40f),
+                            brush = auraBrush,
                             topLeft = Offset(half - e, half - e),
                             size = Size(size.width - p + 2 * e, size.height - p + 2 * e),
                             cornerRadius = CornerRadius(r + half + e),
-                            style = Stroke(2.dp.toPx()),
+                            style = Stroke((1f - t) * 2.6.dp.toPx()),
                         )
                     }
                 }
@@ -200,15 +215,19 @@ fun PulseRing(playing: Boolean, modifier: Modifier = Modifier, corner: Dp = 24.d
     ) { content() }
 }
 
-// ---------- small building blocks ----------
-
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(3.dp).height(16.dp).background(Zoro.Green))
+        Box(
+            Modifier
+                .width(4.dp)
+                .height(18.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Brush.verticalGradient(listOf(Zoro.Green, Zoro.Violet, Zoro.Crimson))),
+        )
         Spacer(Modifier.width(10.dp))
         Text(text.uppercase(), style = MaterialTheme.typography.labelLarge, color = Zoro.Text, modifier = Modifier.weight(1f))
         trailing?.invoke()
@@ -239,10 +258,13 @@ fun SongRow(
     menu: List<Pair<String, () -> Unit>>,
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 20.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(song.artPath, Modifier.size(48.dp), maxPx = 120)
+        Artwork(song.artPath, Modifier.size(50.dp), maxPx = 120)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -253,7 +275,8 @@ fun SongRow(
             Text(
                 if (song.missing) "File missing, moved or deleted" else song.artist,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = Zoro.Muted, style = MaterialTheme.typography.bodyMedium,
+                color = if (song.missing) Zoro.Crimson else Zoro.Muted,
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
         if (song.durationMs > 0 && !song.missing) {
@@ -265,8 +288,14 @@ fun SongRow(
 
 @Composable
 fun SongCard(song: SongEntity, onClick: () -> Unit) {
-    Column(Modifier.width(132.dp).clickable(onClick = onClick)) {
-        Artwork(song.artPath, Modifier.size(132.dp), maxPx = 300)
+    Column(Modifier.width(136.dp).clickable(onClick = onClick)) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Zoro.Line),
+            color = Zoro.Charcoal,
+        ) {
+            Artwork(song.artPath, Modifier.size(136.dp), RoundedCornerShape(14.dp), maxPx = 300)
+        }
         Spacer(Modifier.height(8.dp))
         Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Text, style = MaterialTheme.typography.titleMedium)
         Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Muted, style = MaterialTheme.typography.bodyMedium)
@@ -275,8 +304,14 @@ fun SongCard(song: SongEntity, onClick: () -> Unit) {
 
 @Composable
 fun PlaylistCard(p: PlaylistWithCount, onClick: () -> Unit) {
-    Column(Modifier.width(132.dp).clickable(onClick = onClick)) {
-        Artwork(p.playlist.coverPath, Modifier.size(132.dp), maxPx = 300)
+    Column(Modifier.width(136.dp).clickable(onClick = onClick)) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Zoro.Violet.copy(alpha = 0.4f)),
+            color = Zoro.Charcoal,
+        ) {
+            Artwork(p.playlist.coverPath, Modifier.size(136.dp), RoundedCornerShape(14.dp), maxPx = 300)
+        }
         Spacer(Modifier.height(8.dp))
         Text(p.playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Text, style = MaterialTheme.typography.titleMedium)
         Text("${p.songCount} songs", color = Zoro.Muted, style = MaterialTheme.typography.bodyMedium)
@@ -285,11 +320,17 @@ fun PlaylistCard(p: PlaylistWithCount, onClick: () -> Unit) {
 
 @Composable
 fun NewPlaylistCard(onClick: () -> Unit) {
-    Column(Modifier.width(132.dp).clickable(onClick = onClick)) {
-        Box(
-            Modifier.size(132.dp).clip(RoundedCornerShape(10.dp)).background(Zoro.Charcoal),
-            contentAlignment = Alignment.Center,
-        ) { Icon(ZIcons.Add, null, tint = Zoro.Green, modifier = Modifier.size(36.dp)) }
+    Column(Modifier.width(136.dp).clickable(onClick = onClick)) {
+        Surface(
+            modifier = Modifier.size(136.dp),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Zoro.AuraBorder),
+            color = Zoro.SurfaceElevated,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(ZIcons.Add, null, tint = Zoro.Green, modifier = Modifier.size(38.dp))
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Text("New playlist", color = Zoro.Green, style = MaterialTheme.typography.titleMedium)
     }
@@ -305,24 +346,83 @@ fun MiniPlayer(ui: PlayerUi, pm: PlaybackManager, onOpen: () -> Unit) {
             delay(1000)
         }
     }
-    Column(Modifier.fillMaxWidth().background(Zoro.Charcoal).navigationBarsPadding().clickable(onClick = onOpen)) {
-        LinearProgressIndicator(
-            progress = { if (ui.durationMs > 0) (pos.toFloat() / ui.durationMs).coerceIn(0f, 1f) else 0f },
-            modifier = Modifier.fillMaxWidth().height(2.dp),
-            color = Zoro.Green,
-            trackColor = Zoro.Line,
-        )
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(ui.artPath, Modifier.size(44.dp), maxPx = 120)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(ui.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Text, style = MaterialTheme.typography.titleMedium)
-                Text(ui.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Muted, style = MaterialTheme.typography.bodyMedium)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .clickable(onClick = onOpen),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Zoro.AuraBorder),
+        color = Zoro.SurfaceElevated,
+    ) {
+        Column {
+            LinearProgressIndicator(
+                progress = { if (ui.durationMs > 0) (pos.toFloat() / ui.durationMs).coerceIn(0f, 1f) else 0f },
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                color = Zoro.Green,
+                trackColor = Zoro.Line,
+            )
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(ui.artPath, Modifier.size(44.dp), RoundedCornerShape(10.dp), maxPx = 120)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(ui.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Text, style = MaterialTheme.typography.titleMedium)
+                    Text(ui.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Zoro.Muted, style = MaterialTheme.typography.bodyMedium)
+                }
+                IconButton(onClick = { pm.togglePlay() }) {
+                    Icon(if (ui.playWhenReady) ZIcons.Pause else ZIcons.Play, "Play/Pause", tint = Zoro.Green)
+                }
+                IconButton(onClick = { pm.next() }) { Icon(ZIcons.Next, "Next", tint = Zoro.Text) }
             }
-            IconButton(onClick = { pm.togglePlay() }) {
-                Icon(if (ui.playWhenReady) ZIcons.Pause else ZIcons.Play, "Play/Pause", tint = Zoro.Green)
+        }
+    }
+}
+
+@Composable
+fun ZoroBottomBar(
+    currentRoute: String,
+    onSelect: (String) -> Unit,
+) {
+    val tabs = listOf(
+        Triple("home", "Home", ZIcons.Home),
+        Triple("library", "Library", ZIcons.Library),
+        Triple("ytweb", "YT Web", ZIcons.Web),
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+        color = Zoro.Charcoal.copy(alpha = 0.98f),
+        border = BorderStroke(0.5.dp, Zoro.Line),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { (route, label, icon) ->
+                val selected = currentRoute == route || (route == "home" && currentRoute.startsWith("pl:"))
+                val accent = when (route) {
+                    "library" -> Zoro.Violet
+                    "ytweb" -> Zoro.Crimson
+                    else -> Zoro.Green
+                }
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .clickable { onSelect(route) }
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(icon, label, tint = if (selected) accent else Zoro.Muted, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        label,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) Zoro.Text else Zoro.Muted,
+                    )
+                }
             }
-            IconButton(onClick = { pm.next() }) { Icon(ZIcons.Next, "Next", tint = Zoro.Text) }
         }
     }
 }
