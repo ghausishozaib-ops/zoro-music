@@ -79,11 +79,18 @@ fun ZoroRoot() {
     ) { pad ->
         Crossfade(targetState = route, animationSpec = tween(220), label = "route") { r ->
             when {
-                r == "home" -> HomeScreen(vm, ui, pad, openPlaylist = { push("pl:$it") }, openLibrary = { push("library") })
+                r == "home" -> HomeScreen(
+                    vm, ui, pad,
+                    openPlaylist = { push("pl:$it") },
+                    openLibrary = { push("library") },
+                    openYtWeb = { push("ytweb") },
+                )
                 r == "library" -> LibraryScreen(vm, ui, pad) { pop() }
+                r == "ytweb" -> YtWebScreen(pad) { pop() }
                 r == "np" -> NowPlayingScreen(vm, ui, pad) { pop() }
                 r.startsWith("pl:") -> PlaylistScreen(r.removePrefix("pl:").toLong(), vm, ui, pad) { pop() }
             }
+        }
         }
     }
 }
