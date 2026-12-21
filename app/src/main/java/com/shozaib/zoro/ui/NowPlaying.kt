@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.shozaib.zoro.data.SongEntity
+import com.shozaib.zoro.playback.PlayerUi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 
