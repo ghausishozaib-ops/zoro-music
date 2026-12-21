@@ -16,6 +16,8 @@ object Zoro {
     val Green = Color(0xFF00C853)
     val Emerald = Color(0xFF008F52)
     val Jade = Color(0xFF3DA37A)
+    val Crimson = Color(0xFFC62828)
+    val Violet = Color(0xFF7C4DFF)
     val Text = Color(0xFFF1F3F1)
     val Muted = Color(0xFF929A94)
     val Line = Color(0xFF1F2822)
@@ -26,6 +28,7 @@ private val Scheme = darkColorScheme(
     onPrimary = Zoro.Black,
     secondary = Zoro.Emerald,
     onSecondary = Zoro.Text,
+    tertiary = Zoro.Violet,
     background = Zoro.Black,
     onBackground = Zoro.Text,
     surface = Zoro.Charcoal,
