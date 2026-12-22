@@ -9,7 +9,6 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -33,8 +32,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -56,35 +53,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.shozaib.zoro.playback.WebAudioService
-import java.io.ByteArrayInputStream
 
 private const val BRAVE_PACKAGE = "com.brave.browser"
 private const val YT_MUSIC_URL = "https://music.youtube.com"
 private const val MOBILE_UA =
     "Mozilla/5.0 (Linux; Android 15; Nord 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
-private val AD_HOST_BLOCKLIST = listOf(
-    "doubleclick.net",
-    "googlesyndication.com",
-    "googleadservices.com",
-    "google-analytics.com",
-    "adservice.google.com",
-    "pagead2.googlesyndication.com",
-    "youtube.com/api/stats/ads",
-    "youtube.com/pagead/",
-    "static.doubleclick.net",
-    "adnxs.com",
-    "taboola.com",
-    "outbrain.com",
-)
-
-private const val AD_SKIP_JS =
-    "(function(){if(window.__zoroAdSkipper)return;window.__zoroAdSkipper=setInterval(function(){" +
-        "var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button');" +
+private const val SMART_SKIP_JS =
+    "(function(){if(window.__zoroSkip)return;window.__zoroSkip=setInterval(function(){" +
+        "var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,button[aria-label*=\"Skip\"]');" +
         "if(b)b.click();" +
         "var c=document.querySelector('.ytp-ad-overlay-close-button');" +
         "if(c)c.click();" +
-        "},800);})();"
+        "var ad=document.querySelector('.ad-showing,ytmusic-player-bar[is-ad-playing]');" +
+        "var v=document.querySelector('video');" +
+        "if(ad&&v&&isFinite(v.duration)&&v.duration>1){v.muted=true;v.currentTime=v.duration-0.1;}" +
+        "},1200);})();"
 
 class ZoroWebView(context: Context) : WebView(context) {
     override fun onWindowVisibilityChanged(visibility: Int) {
@@ -96,11 +80,6 @@ object YtWebHolder {
     private var instance: ZoroWebView? = null
     var onProgress: ((Int) -> Unit)? = null
     var onNavChanged: ((canBack: Boolean, canForward: Boolean) -> Unit)? = null
-
-    private fun isBlocked(url: String): Boolean {
-        val lower = url.lowercase()
-        return AD_HOST_BLOCKLIST.any { lower.contains(it) }
-    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun obtain(context: Context): ZoroWebView {
@@ -139,17 +118,6 @@ object YtWebHolder {
             }
 
             webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                ): WebResourceResponse? {
-                    val url = request?.url?.toString() ?: return null
-                    if (isBlocked(url)) {
-                        return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-                    }
-                    return super.shouldInterceptRequest(view, request)
-                }
-
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?,
@@ -169,7 +137,7 @@ object YtWebHolder {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     onNavChanged?.invoke(view?.canGoBack() == true, view?.canGoForward() == true)
-                    view?.evaluateJavascript(AD_SKIP_JS, null)
+                    view?.evaluateJavascript(SMART_SKIP_JS, null)
                     CookieManager.getInstance().flush()
                 }
             }
@@ -233,15 +201,15 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(Zoro.Emerald.copy(alpha = 0.14f), Zoro.Black, Zoro.Black),
+                    listOf(Zoro.Black, Zoro.Black, Zoro.Black),
                 ),
             )
             .padding(pad),
     ) {
         Surface(
-            color = Zoro.Charcoal.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
-            border = BorderStroke(1.dp, Zoro.AuraBorder),
+            color = Zoro.Black,
+            shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
+            border = BorderStroke(1.dp, Zoro.Line),
         ) {
             Row(
                 modifier = Modifier
@@ -266,7 +234,7 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
                 }
                 Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
                     Text("YT MUSIC", style = MaterialTheme.typography.titleMedium, color = Zoro.Text)
-                    Text("BRAVE SHIELD · BACKGROUND READY", color = Zoro.Green, fontSize = 10.sp, letterSpacing = 1.1.sp)
+                    Text("FAST WEB · AUTO-SKIP", color = Zoro.Green, fontSize = 10.sp, letterSpacing = 1.1.sp)
                 }
                 IconButton(onClick = { webView.reload() }) {
                     Icon(Icons.Filled.Refresh, "Reload", tint = Zoro.Green)
@@ -275,18 +243,6 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
                     Icon(Icons.Filled.OpenInBrowser, "Open in Brave", tint = Zoro.Crimson)
                 }
             }
-        }
-
-        Button(
-            onClick = { openBraveCustomTab(context) },
-            colors = ButtonDefaults.buttonColors(containerColor = Zoro.Green, contentColor = Zoro.Black),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .height(42.dp),
-        ) {
-            Text("OPEN AD-FREE BRAVE (RECOMMENDED)", style = MaterialTheme.typography.labelLarge)
         }
 
         if (progress in 1..99) {
