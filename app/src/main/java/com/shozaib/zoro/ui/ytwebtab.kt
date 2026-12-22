@@ -59,20 +59,20 @@ private const val YT_MUSIC_URL = "https://music.youtube.com"
 private const val MOBILE_UA =
     "Mozilla/5.0 (Linux; Android 15; Nord 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
+// Only click explicit skip/close controls; never force-seek media.currentTime (breaks scrubbing & SPA taps).
 private const val SMART_SKIP_JS =
     "(function(){if(window.__zoroSkip)return;window.__zoroSkip=setInterval(function(){" +
         "var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,button[aria-label*=\"Skip\"]');" +
         "if(b)b.click();" +
         "var c=document.querySelector('.ytp-ad-overlay-close-button');" +
         "if(c)c.click();" +
-        "var ad=document.querySelector('.ad-showing,ytmusic-player-bar[is-ad-playing]');" +
-        "var v=document.querySelector('video');" +
-        "if(ad&&v&&isFinite(v.duration)&&v.duration>1){v.muted=true;v.currentTime=v.duration-0.1;}" +
-        "},1200);})();"
+        "},1500);})();"
 
 class ZoroWebView(context: Context) : WebView(context) {
     override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(View.VISIBLE)
+        if (visibility != View.GONE) {
+            super.onWindowVisibilityChanged(View.VISIBLE)
+        }
     }
 }
 
@@ -91,6 +91,9 @@ object YtWebHolder {
         val wv = ZoroWebView(context.applicationContext).apply {
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             setBackgroundColor(android.graphics.Color.parseColor("#070908"))
+            isClickable = true
+            isFocusable = true
+            isFocusableInTouchMode = true
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
 
@@ -123,8 +126,15 @@ object YtWebHolder {
                     request: WebResourceRequest?,
                 ): Boolean {
                     val url = request?.url ?: return false
+                    val host = url.host?.lowercase().orEmpty()
                     val scheme = url.scheme?.lowercase()
-                    if (scheme == "http" || scheme == "https") return false
+                    if (scheme == "http" || scheme == "https") {
+                        // Keep YouTube / Google auth inside WebView so song taps and sign-in don't bounce out.
+                        if (host.endsWith("youtube.com") || host.endsWith("google.com") || host.endsWith("gstatic.com")) {
+                            return false
+                        }
+                        return false
+                    }
                     return try {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -154,6 +164,22 @@ object YtWebHolder {
             "(function(){var b=document.querySelector('#play-pause-button,.play-pause-button,button[aria-label=\"Play\"],button[aria-label=\"Pause\"]');" +
                 "if(b){b.click();return;}var m=document.querySelector('video,audio');" +
                 "if(m){if(m.paused)m.play();else m.pause();}})();"
+        instance?.post { instance?.evaluateJavascript(js, null) }
+    }
+
+    fun nextTrack() {
+        val js =
+            "(function(){var b=document.querySelector('.next-button,button[aria-label*=\"Next\"],button[title*=\"Next\"]');" +
+                "if(b){b.click();return;}var m=document.querySelector('video,audio');" +
+                "if(m&&isFinite(m.duration)){m.currentTime=Math.min(m.duration,m.currentTime+15);}})();"
+        instance?.post { instance?.evaluateJavascript(js, null) }
+    }
+
+    fun previousTrack() {
+        val js =
+            "(function(){var b=document.querySelector('.previous-button,button[aria-label*=\"Previous\"],button[title*=\"Previous\"]');" +
+                "if(b){b.click();return;}var m=document.querySelector('video,audio');" +
+                "if(m){m.currentTime=Math.max(0,m.currentTime-15);}})();"
         instance?.post { instance?.evaluateJavascript(js, null) }
     }
 
