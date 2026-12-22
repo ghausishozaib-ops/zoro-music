@@ -78,7 +78,7 @@ private val AD_HOST_BLOCKLIST = listOf(
     "outbrain.com",
 )
 
-private val AD_SKIP_JS =
+private const val AD_SKIP_JS =
     "(function(){if(window.__zoroAdSkipper)return;window.__zoroAdSkipper=setInterval(function(){" +
         "var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button');" +
         "if(b)b.click();" +
