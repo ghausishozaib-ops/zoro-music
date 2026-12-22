@@ -9,10 +9,13 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +33,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,23 +56,43 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.shozaib.zoro.playback.WebAudioService
+import java.io.ByteArrayInputStream
 
 private const val BRAVE_PACKAGE = "com.brave.browser"
 private const val YT_MUSIC_URL = "https://music.youtube.com"
 private const val MOBILE_UA =
     "Mozilla/5.0 (Linux; Android 15; Nord 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
-/**
- * Prevents Android from throttling/pausing WebView audio when the app
- * goes to background or the screen turns off.
- */
+private val AD_HOST_BLOCKLIST = listOf(
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "google-analytics.com",
+    "adservice.google.com",
+    "pagead2.googlesyndication.com",
+    "youtube.com/api/stats/ads",
+    "youtube.com/pagead/",
+    "static.doubleclick.net",
+    "adnxs.com",
+    "taboola.com",
+    "outbrain.com",
+)
+
+private val AD_SKIP_JS = """
+(function() {
+    if (window.__zoroAdSkipper) return;
+    window.__zoroAdSkipper = setInterval(function() {
+        var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button');
+        if (skipBtn) skipBtn.click();
+        var overlayClose = document.querySelector('.ytp-ad-overlay-close-button');
+        if (overlayClose) overlayClose.click();
+    }, 800);
+})();
+""".trimIndent()
+
 class ZoroWebView(context: Context) : WebView(context) {
     override fun onWindowVisibilityChanged(visibility: Int) {
-        if (visibility != View.GONE) {
-            super.onWindowVisibilityChanged(View.VISIBLE)
-        } else {
-            super.onWindowVisibilityChanged(View.VISIBLE)
-        }
+        super.onWindowVisibilityChanged(View.VISIBLE)
     }
 }
 
@@ -75,6 +100,11 @@ object YtWebHolder {
     private var instance: ZoroWebView? = null
     var onProgress: ((Int) -> Unit)? = null
     var onNavChanged: ((canBack: Boolean, canForward: Boolean) -> Unit)? = null
+
+    private fun isBlocked(url: String): Boolean {
+        val lower = url.lowercase()
+        return AD_HOST_BLOCKLIST.any { lower.contains(it) }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun obtain(context: Context): ZoroWebView {
@@ -113,6 +143,17 @@ object YtWebHolder {
             }
 
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): WebResourceResponse? {
+                    val url = request?.url?.toString() ?: return null
+                    if (isBlocked(url)) {
+                        return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?,
@@ -132,6 +173,7 @@ object YtWebHolder {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     onNavChanged?.invoke(view?.canGoBack() == true, view?.canGoForward() == true)
+                    view?.evaluateJavascript(AD_SKIP_JS, null)
                     CookieManager.getInstance().flush()
                 }
             }
@@ -191,7 +233,9 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
     val webView = remember { YtWebHolder.obtain(context) }
 
     LaunchedEffect(isActive) {
-        if (isActive) WebAudioService.start(context)
+        if (isActive) {
+            WebAudioService.start(context)
+        }
     }
 
     YtWebHolder.onProgress = { progress = it }
@@ -209,7 +253,7 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(Zoro.Violet.copy(alpha = 0.16f), Zoro.Black, Zoro.Black),
+                    listOf(Zoro.Emerald.copy(alpha = 0.14f), Zoro.Black, Zoro.Black),
                 ),
             )
             .padding(pad),
@@ -242,15 +286,27 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
                 }
                 Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
                     Text("YT MUSIC", style = MaterialTheme.typography.titleMedium, color = Zoro.Text)
-                    Text("BACKGROUND READY", color = Zoro.Green, fontSize = 10.sp, letterSpacing = 1.4.sp)
+                    Text("BRAVE SHIELD · BACKGROUND READY", color = Zoro.Green, fontSize = 10.sp, letterSpacing = 1.1.sp)
                 }
                 IconButton(onClick = { webView.reload() }) {
                     Icon(Icons.Filled.Refresh, "Reload", tint = Zoro.Green)
                 }
-                IconButton(onClick = { openYtMusicInBrave(context) }) {
+                IconButton(onClick = { openBraveCustomTab(context) }) {
                     Icon(Icons.Filled.OpenInBrowser, "Open in Brave", tint = Zoro.Crimson)
                 }
             }
+        }
+
+        Button(
+            onClick = { openBraveCustomTab(context) },
+            colors = ButtonDefaults.buttonColors(containerColor = Zoro.Green, contentColor = Zoro.Black),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .height(42.dp),
+        ) {
+            Text("OPEN AD-FREE BRAVE (RECOMMENDED)", style = MaterialTheme.typography.labelLarge)
         }
 
         if (progress in 1..99) {
@@ -286,15 +342,23 @@ fun PoweredByFooter(modifier: Modifier = Modifier) {
     )
 }
 
-private fun openYtMusicInBrave(context: Context) {
+fun openBraveCustomTab(context: Context) {
     val uri = Uri.parse(YT_MUSIC_URL)
-    val braveIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-        setPackage(BRAVE_PACKAGE)
+    val colorParams = CustomTabColorSchemeParams.Builder()
+        .setToolbarColor(android.graphics.Color.parseColor("#070908"))
+        .setNavigationBarColor(android.graphics.Color.parseColor("#070908"))
+        .build()
+
+    val customTabsIntent = CustomTabsIntent.Builder()
+        .setDefaultColorSchemeParams(colorParams)
+        .setShowTitle(true)
+        .setUrlBarHidingEnabled(true)
+        .build()
+
+    customTabsIntent.intent.setPackage(BRAVE_PACKAGE)
+    try {
+        customTabsIntent.launchUrl(context, uri)
+    } catch (_: Exception) {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
     }
-    val targetIntent = if (braveIntent.resolveActivity(context.packageManager) != null) {
-        braveIntent
-    } else {
-        Intent(Intent.ACTION_VIEW, uri)
-    }
-    context.startActivity(targetIntent)
 }
