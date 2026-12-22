@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.shozaib.zoro.playback.WebAudioService
 
 private const val BRAVE_PACKAGE = "com.brave.browser"
 private const val YT_MUSIC_URL = "https://music.youtube.com"
@@ -56,22 +58,32 @@ private const val MOBILE_UA =
     "Mozilla/5.0 (Linux; Android 15; Nord 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
 /**
- * Keeps a single WebView alive across tab switches so YT Music doesn't reload
- * or cut audio when you browse Home or Library.
+ * Prevents Android from throttling/pausing WebView audio when the app
+ * goes to background or the screen turns off.
  */
+class ZoroWebView(context: Context) : WebView(context) {
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        if (visibility != View.GONE) {
+            super.onWindowVisibilityChanged(View.VISIBLE)
+        } else {
+            super.onWindowVisibilityChanged(View.VISIBLE)
+        }
+    }
+}
+
 object YtWebHolder {
-    private var instance: WebView? = null
+    private var instance: ZoroWebView? = null
     var onProgress: ((Int) -> Unit)? = null
     var onNavChanged: ((canBack: Boolean, canForward: Boolean) -> Unit)? = null
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun obtain(context: Context): WebView {
+    fun obtain(context: Context): ZoroWebView {
         instance?.let { existing ->
             (existing.parent as? ViewGroup)?.removeView(existing)
             return existing
         }
 
-        val wv = WebView(context.applicationContext).apply {
+        val wv = ZoroWebView(context.applicationContext).apply {
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             setBackgroundColor(android.graphics.Color.parseColor("#070908"))
             isVerticalScrollBarEnabled = false
@@ -131,6 +143,36 @@ object YtWebHolder {
         return wv
     }
 
+    fun togglePlayPause() {
+        instance?.post {
+            instance?.evaluateJavascript(
+                """
+                (function() {
+                    var btn = document.querySelector('#play-pause-button, .play-pause-button, button[aria-label="Play"], button[aria-label="Pause"]');
+                    if (btn) { btn.click(); return; }
+                    var media = document.querySelector('video, audio');
+                    if (media) { if (media.paused) media.play(); else media.pause(); }
+                })();
+                """.trimIndent(),
+                null,
+            )
+        }
+    }
+
+    fun pause() {
+        instance?.post {
+            instance?.evaluateJavascript(
+                """
+                (function() {
+                    var media = document.querySelector('video, audio');
+                    if (media && !media.paused) media.pause();
+                })();
+                """.trimIndent(),
+                null,
+            )
+        }
+    }
+
     fun release() {
         instance?.apply {
             stopLoading()
@@ -141,12 +183,16 @@ object YtWebHolder {
 }
 
 @Composable
-fun YtWebScreen(pad: PaddingValues) {
+fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
     val context = LocalContext.current
     var progress by remember { mutableIntStateOf(0) }
     var canBack by remember { mutableStateOf(false) }
     var canForward by remember { mutableStateOf(false) }
     val webView = remember { YtWebHolder.obtain(context) }
+
+    LaunchedEffect(isActive) {
+        if (isActive) WebAudioService.start(context)
+    }
 
     YtWebHolder.onProgress = { progress = it }
     YtWebHolder.onNavChanged = { b, f ->
@@ -154,7 +200,7 @@ fun YtWebScreen(pad: PaddingValues) {
         canForward = f
     }
 
-    BackHandler(enabled = canBack) {
+    BackHandler(enabled = isActive && canBack) {
         webView.goBack()
     }
 
@@ -196,7 +242,7 @@ fun YtWebScreen(pad: PaddingValues) {
                 }
                 Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
                     Text("YT MUSIC", style = MaterialTheme.typography.titleMedium, color = Zoro.Text)
-                    Text("KEEP-ALIVE WEB", color = Zoro.Violet, fontSize = 10.sp, letterSpacing = 1.4.sp)
+                    Text("BACKGROUND READY", color = Zoro.Green, fontSize = 10.sp, letterSpacing = 1.4.sp)
                 }
                 IconButton(onClick = { webView.reload() }) {
                     Icon(Icons.Filled.Refresh, "Reload", tint = Zoro.Green)
