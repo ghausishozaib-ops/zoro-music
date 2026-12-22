@@ -12,22 +12,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 object Zoro {
-    // Deep olive-black base
-    val Black = Color(0xFF161C0C)
-    val Charcoal = Color(0xFF1F2712)
-    val SurfaceElevated = Color(0xFF283318)
+    // Deep dark obsidian-olive base
+    val Black = Color(0xFF070908)
+    val Charcoal = Color(0xFF10150E)
+    val SurfaceElevated = Color(0xFF171F14)
 
     // Olive green theme accents
     val Green = Color(0xFF9CCC65)       // Primary bright olive-lime
     val Emerald = Color(0xFF558B2F)     // Deep olive green
     val Jade = Color(0xFF7CB342)        // Mid olive highlight
-    val Crimson = Color(0xFFD35D47)     // Warm muted terracotta/crimson (matches olive)
-    val Violet = Color(0xFF8FA35A)      // Subtle sage-olive secondary glow
+    val Crimson = Color(0xFFD35D47)     // Warm muted accent for alerts/actions
+    val Violet = Color(0xFF8FA35A)      // Sage-olive secondary glow
 
     // Text & dividers
     val Text = Color(0xFFF0F3E8)
-    val Muted = Color(0xFF9EA68C)
-    val Line = Color(0xFF33401F)
+    val Muted = Color(0xFF96A08C)
+    val Line = Color(0xFF232D1F)
 
     val AuraBorder: Brush
         get() = Brush.horizontalGradient(listOf(Green, Emerald, Jade))
@@ -35,9 +35,9 @@ object Zoro {
     val AuraSurface: Brush
         get() = Brush.linearGradient(
             listOf(
-                Emerald.copy(alpha = 0.24f),
+                Emerald.copy(alpha = 0.22f),
                 Charcoal,
-                SurfaceElevated.copy(alpha = 0.90f),
+                SurfaceElevated.copy(alpha = 0.92f),
             ),
         )
 }
