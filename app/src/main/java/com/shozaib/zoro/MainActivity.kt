@@ -53,18 +53,30 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        playback.connect()
+        try {
+            playback.connect()
+        } catch (_: Exception) {
+        }
     }
 
     override fun onStop() {
-        playback.disconnect()
+        try {
+            playback.disconnect()
+        } catch (_: Exception) {
+        }
         super.onStop()
     }
 
     override fun onDestroy() {
         if (isFinishing) {
-            WebAudioService.stop(this)
-            YtWebHolder.release()
+            try {
+                WebAudioService.stop(this)
+            } catch (_: Exception) {
+            }
+            try {
+                YtWebHolder.release()
+            } catch (_: Exception) {
+            }
         }
         super.onDestroy()
     }
@@ -115,7 +127,6 @@ fun ZoroRoot() {
         },
     ) { pad ->
         Box(Modifier.fillMaxSize()) {
-            // Keep YT WebView mounted in memory once opened so audio never stops on tab switch.
             if (ytInitialized) {
                 Box(
                     Modifier
