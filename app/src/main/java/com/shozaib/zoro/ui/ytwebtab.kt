@@ -92,25 +92,23 @@ private val SMART_SKIP_JS = """
       if(window.__luffySkip){clearInterval(window.__luffySkip);}
       var wasAd=false;
       window.__luffySkip=setInterval(function(){
-        var btns=document.querySelectorAll('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-overlay-close-button,button[aria-label*="Skip"]');
-        for(var i=0;i<btns.length;i++){try{btns[i].click();}catch(e){}}
-        document.querySelectorAll('.ytp-ad-player-overlay,.ytp-ad-module,ytmusic-ad-slot-renderer').forEach(function(el){
-          el.style.display='none';
-        });
+        document.querySelectorAll('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-overlay-close-button').forEach(function(b){b.click();});
+        document.querySelectorAll('ytmusic-ad-slot-renderer,ytmusic-mealbar-promo-renderer,.ytp-ad-overlay-container').forEach(function(el){el.style.display='none';});
         var v=document.querySelector('video');
+        if(!v) return;
         var isAd=!!document.querySelector('.ad-showing,ytmusic-player-bar[is-ad-playing]');
-        if(v){
-          if(isAd){
-            wasAd=true;
-            v.muted=true;
-          }else if(wasAd){
-            wasAd=false;
-            v.muted=false;
-            v.playbackRate=1.0;
-            if(v.paused){v.play().catch(function(){});}
-          }
+        if(isAd){
+          wasAd=true;
+          v.muted=true;
+          v.playbackRate=16;
+          if(isFinite(v.duration)&&v.duration>0){v.currentTime=v.duration;}
+        }else if(wasAd){
+          wasAd=false;
+          v.muted=false;
+          v.playbackRate=1;
+          if(v.paused){v.play().catch(function(){});}
         }
-      },800);
+      },250);
     })();
 """.trimIndent()
 
