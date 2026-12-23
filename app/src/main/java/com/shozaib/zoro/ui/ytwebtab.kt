@@ -19,22 +19,29 @@ import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +59,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,13 +90,26 @@ private val AD_HOST_BLOCKLIST = listOf(
     "outbrain.com",
 )
 
-private const val SMART_SKIP_JS =
-    "(function(){if(window.__zoroSkip)return;window.__zoroSkip=setInterval(function(){" +
+private const val SMART_SKIP_AND_REPAINT_JS =
+    "(function(){" +
+        "if(!window.__zoroSkip){" +
+        "window.__zoroSkip=setInterval(function(){" +
         "var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,button[aria-label*=\"Skip\"]');" +
         "if(b)b.click();" +
         "var c=document.querySelector('.ytp-ad-overlay-close-button');" +
         "if(c)c.click();" +
-        "},1500);})();"
+        "},1200);" +
+        "}" +
+        "window.__zoroRepaint=function(){" +
+        "document.documentElement.style.backgroundColor='#05070D';" +
+        "document.body&&(document.body.style.backgroundColor='#05070D');" +
+        "var app=document.querySelector('ytmusic-app,ytmusic-app-layout');" +
+        "if(app){app.style.transform='translateZ(0)';requestAnimationFrame(function(){app.style.transform='';});}" +
+        "var v=document.querySelector('video');" +
+        "if(v){v.style.visibility='visible';v.style.opacity='1';}" +
+        "};" +
+        "window.__zoroRepaint();" +
+        "})();"
 
 class ZoroWebView(context: Context) : WebView(context) {
     private var downX = 0f
@@ -103,7 +125,7 @@ class ZoroWebView(context: Context) : WebView(context) {
             MotionEvent.ACTION_MOVE -> {
                 val dx = abs(ev.x - downX)
                 val dy = abs(ev.y - downY)
-                if (dx > dy && dx > 12f) {
+                if (dx > dy && dx > 10f) {
                     parent?.requestDisallowInterceptTouchEvent(true)
                 }
             }
@@ -143,10 +165,9 @@ object YtWebHolder {
             instance = null
         }
 
-        // Use Activity context so GPU/SurfaceView compositing does not turn black on tab switch.
         val wv = ZoroWebView(context).apply {
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            setBackgroundColor(android.graphics.Color.parseColor("#070908"))
+            setBackgroundColor(android.graphics.Color.parseColor("#05070D"))
             isClickable = true
             isFocusable = true
             isFocusableInTouchMode = true
@@ -207,7 +228,7 @@ object YtWebHolder {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     onNavChanged?.invoke(view?.canGoBack() == true, view?.canGoForward() == true)
-                    view?.evaluateJavascript(SMART_SKIP_JS, null)
+                    view?.evaluateJavascript(SMART_SKIP_AND_REPAINT_JS, null)
                     CookieManager.getInstance().flush()
                 }
             }
@@ -221,11 +242,16 @@ object YtWebHolder {
 
     fun refreshSurface() {
         instance?.post {
-            instance?.visibility = View.VISIBLE
-            instance?.onResume()
-            instance?.resumeTimers()
-            instance?.requestLayout()
-            instance?.invalidate()
+            val wv = instance ?: return@post
+            wv.visibility = View.INVISIBLE
+            wv.onResume()
+            wv.resumeTimers()
+            wv.postDelayed({
+                wv.visibility = View.VISIBLE
+                wv.requestLayout()
+                wv.invalidate()
+                wv.evaluateJavascript("window.__zoroRepaint && window.__zoroRepaint();", null)
+            }, 60L)
         }
     }
 
@@ -284,6 +310,7 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
     var progress by remember { mutableIntStateOf(0) }
     var canBack by remember { mutableStateOf(false) }
     var canForward by remember { mutableStateOf(false) }
+    var isPlaying by remember { mutableStateOf(true) }
     var viewKey by remember { mutableIntStateOf(0) }
     val webView = remember(viewKey) { YtWebHolder.obtain(context, forceRecreate = viewKey > 0) }
 
@@ -315,54 +342,106 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(Zoro.Black, Zoro.Black, Zoro.Black),
+                    listOf(Zoro.Emerald.copy(alpha = 0.28f), Zoro.Black, Zoro.Black),
                 ),
             )
             .padding(pad),
     ) {
+        // Glassmorphic Black-Blue + Wine Red Top Bar
         Surface(
-            color = Zoro.Black,
-            shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
-            border = BorderStroke(1.dp, Zoro.Line),
+            color = Zoro.Charcoal.copy(alpha = 0.94f),
+            shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
+            border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(Zoro.Green.copy(0.65f), Zoro.Crimson.copy(0.75f)))),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                IconButton(onClick = { if (webView.canGoBack()) webView.goBack() }, enabled = canBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        "Back",
-                        tint = if (canBack) Zoro.Text else Zoro.Muted.copy(alpha = 0.4f),
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(Zoro.Crimson),
                     )
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "ZORO · YT MUSIC",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Zoro.Text,
+                        )
+                        Text(
+                            "MIDNIGHT SHIELD · AD-BLOCK ACTIVE",
+                            color = Zoro.Green,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 1.2.sp,
+                        )
+                    }
+                    IconButton(onClick = { viewKey += 1 }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.Refresh, "Reset Surface", tint = Zoro.Green)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Zoro.Crimson.copy(alpha = 0.22f))
+                            .border(1.dp, Zoro.Crimson.copy(alpha = 0.6f), RoundedCornerShape(10.dp)),
+                    ) {
+                        IconButton(onClick = { openBraveCustomTab(context) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Filled.OpenInBrowser, "Brave", tint = Color(0xFFFF6B8B))
+                        }
+                    }
                 }
-                IconButton(onClick = { if (webView.canGoForward()) webView.goForward() }, enabled = canForward) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        "Forward",
-                        tint = if (canForward) Zoro.Text else Zoro.Muted.copy(alpha = 0.4f),
-                    )
-                }
-                IconButton(onClick = { YtWebHolder.seekBy(-15) }) {
-                    Icon(Icons.Filled.FastRewind, "Back 15s", tint = Zoro.Green)
-                }
-                IconButton(onClick = { YtWebHolder.seekBy(15) }) {
-                    Icon(Icons.Filled.FastForward, "Forward 15s", tint = Zoro.Green)
-                }
-                Column(modifier = Modifier.weight(1f).padding(start = 2.dp)) {
-                    Text("YT MUSIC", style = MaterialTheme.typography.titleMedium, color = Zoro.Text)
-                    Text("SHIELD · 15S SEEK", color = Zoro.Green, fontSize = 10.sp, letterSpacing = 0.9.sp)
-                }
-                IconButton(onClick = {
-                    viewKey += 1
-                }) {
-                    Icon(Icons.Filled.Refresh, "Reset View", tint = Zoro.Green)
-                }
-                IconButton(onClick = { openBraveCustomTab(context) }) {
-                    Icon(Icons.Filled.OpenInBrowser, "Open in Brave", tint = Zoro.Crimson)
+
+                Spacer(Modifier.height(6.dp))
+
+                // Transport / Seek Strip (-15s, Play/Pause, +15s, Back/Forward)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Zoro.Black.copy(alpha = 0.72f))
+                        .border(1.dp, Zoro.Line, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconButton(onClick = { if (webView.canGoBack()) webView.goBack() }, enabled = canBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            "Back",
+                            tint = if (canBack) Zoro.Text else Zoro.Muted.copy(0.35f),
+                        )
+                    }
+                    IconButton(onClick = { YtWebHolder.seekBy(-15) }) {
+                        Icon(Icons.Filled.FastRewind, "-15s", tint = Zoro.Green)
+                    }
+                    IconButton(
+                        onClick = {
+                            YtWebHolder.togglePlayPause()
+                            isPlaying = !isPlaying
+                        },
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Zoro.Crimson, Zoro.Emerald))),
+                    ) {
+                        Icon(
+                            if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            "Play/Pause",
+                            tint = Zoro.Text,
+                        )
+                    }
+                    IconButton(onClick = { YtWebHolder.seekBy(15) }) {
+                        Icon(Icons.Filled.FastForward, "+15s", tint = Zoro.Green)
+                    }
+                    IconButton(onClick = { if (webView.canGoForward()) webView.goForward() }, enabled = canForward) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            "Forward",
+                            tint = if (canForward) Zoro.Text else Zoro.Muted.copy(0.35f),
+                        )
+                    }
                 }
             }
         }
@@ -370,13 +449,24 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
         if (progress in 1..99) {
             LinearProgressIndicator(
                 progress = { progress / 100f },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                color = Zoro.Green,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .height(2.dp),
+                color = Zoro.Crimson,
                 trackColor = Zoro.Line,
             )
         }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .border(1.dp, Zoro.Line, RoundedCornerShape(18.dp))
+                .background(Zoro.Black),
+        ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { webView },
@@ -406,20 +496,9 @@ fun PoweredByFooter(modifier: Modifier = Modifier) {
 fun openBraveCustomTab(context: Context) {
     val uri = Uri.parse(YT_MUSIC_URL)
     val colorParams = CustomTabColorSchemeParams.Builder()
-        .setToolbarColor(android.graphics.Color.parseColor("#070908"))
-        .setNavigationBarColor(android.graphics.Color.parseColor("#070908"))
+        .setToolbarColor(android.graphics.Color.parseColor("#05070D"))
+        .setNavigationBarColor(android.graphics.Color.parseColor("#05070D"))
         .build()
 
     val customTabsIntent = CustomTabsIntent.Builder()
-        .setDefaultColorSchemeParams(colorParams)
-        .setShowTitle(true)
-        .setUrlBarHidingEnabled(true)
-        .build()
-
-    customTabsIntent.intent.setPackage(BRAVE_PACKAGE)
-    try {
-        customTabsIntent.launchUrl(context, uri)
-    } catch (_: Exception) {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-    }
-}
+   
