@@ -91,25 +91,7 @@ private val AD_HOST_BLOCKLIST = listOf(
 )
 
 private const val SMART_SKIP_AND_REPAINT_JS =
-    "(function(){" +
-        "if(!window.__zoroSkip){" +
-        "window.__zoroSkip=setInterval(function(){" +
-        "var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,button[aria-label*=\"Skip\"]');" +
-        "if(b)b.click();" +
-        "var c=document.querySelector('.ytp-ad-overlay-close-button');" +
-        "if(c)c.click();" +
-        "},1200);" +
-        "}" +
-        "window.__zoroRepaint=function(){" +
-        "document.documentElement.style.backgroundColor='#05070D';" +
-        "document.body&&(document.body.style.backgroundColor='#05070D');" +
-        "var app=document.querySelector('ytmusic-app,ytmusic-app-layout');" +
-        "if(app){app.style.transform='translateZ(0)';requestAnimationFrame(function(){app.style.transform='';});}" +
-        "var v=document.querySelector('video');" +
-        "if(v){v.style.visibility='visible';v.style.opacity='1';}" +
-        "};" +
-        "window.__zoroRepaint();" +
-        "})();"
+    "(function(){if(!window.__zoroSkip){window.__zoroSkip=setInterval(function(){var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,button[aria-label*=\"Skip\"]');if(b)b.click();var c=document.querySelector('.ytp-ad-overlay-close-button');if(c)c.click();},1200);}window.__zoroRepaint=function(){document.documentElement.style.backgroundColor='#05070D';if(document.body){document.body.style.backgroundColor='#05070D';}var app=document.querySelector('ytmusic-app,ytmusic-app-layout');if(app){app.style.transform='translateZ(0)';requestAnimationFrame(function(){app.style.transform='';});}var v=document.querySelector('video');if(v){v.style.visibility='visible';v.style.opacity='1';}};window.__zoroRepaint();})();"
 
 class ZoroWebView(context: Context) : WebView(context) {
     private var downX = 0f
@@ -250,41 +232,32 @@ object YtWebHolder {
                 wv.visibility = View.VISIBLE
                 wv.requestLayout()
                 wv.invalidate()
-                wv.evaluateJavascript("window.__zoroRepaint && window.__zoroRepaint();", null)
+                wv.evaluateJavascript("window.__zoroRepaint&&window.__zoroRepaint();", null)
             }, 60L)
         }
     }
 
     fun seekBy(seconds: Int) {
         val js =
-            "(function(){var m=document.querySelector('video,audio');" +
-                "if(m){var t=(m.currentTime||0)+($seconds);" +
-                "if(isFinite(m.duration))t=Math.max(0,Math.min(m.duration,t));" +
-                "else t=Math.max(0,t);m.currentTime=t;}})();"
+            "(function(){var m=document.querySelector('video,audio');if(m){var t=(m.currentTime||0)+($seconds);if(isFinite(m.duration))t=Math.max(0,Math.min(m.duration,t));else t=Math.max(0,t);m.currentTime=t;}})();"
         instance?.post { instance?.evaluateJavascript(js, null) }
     }
 
     fun togglePlayPause() {
         val js =
-            "(function(){var b=document.querySelector('#play-pause-button,.play-pause-button,button[aria-label=\"Play\"],button[aria-label=\"Pause\"]');" +
-                "if(b){b.click();return;}var m=document.querySelector('video,audio');" +
-                "if(m){if(m.paused)m.play();else m.pause();}})();"
+            "(function(){var b=document.querySelector('#play-pause-button,.play-pause-button,button[aria-label=\"Play\"],button[aria-label=\"Pause\"]');if(b){b.click();return;}var m=document.querySelector('video,audio');if(m){if(m.paused)m.play();else m.pause();}})();"
         instance?.post { instance?.evaluateJavascript(js, null) }
     }
 
     fun nextTrack() {
         val js =
-            "(function(){var b=document.querySelector('.next-button,button[aria-label*=\"Next\"],button[title*=\"Next\"]');" +
-                "if(b){b.click();return;}var m=document.querySelector('video,audio');" +
-                "if(m&&isFinite(m.duration)){m.currentTime=Math.min(m.duration,m.currentTime+15);}})();"
+            "(function(){var b=document.querySelector('.next-button,button[aria-label*=\"Next\"],button[title*=\"Next\"]');if(b){b.click();return;}var m=document.querySelector('video,audio');if(m&&isFinite(m.duration)){m.currentTime=Math.min(m.duration,m.currentTime+15);}})();"
         instance?.post { instance?.evaluateJavascript(js, null) }
     }
 
     fun previousTrack() {
         val js =
-            "(function(){var b=document.querySelector('.previous-button,button[aria-label*=\"Previous\"],button[title*=\"Previous\"]');" +
-                "if(b){b.click();return;}var m=document.querySelector('video,audio');" +
-                "if(m){m.currentTime=Math.max(0,m.currentTime-15);}})();"
+            "(function(){var b=document.querySelector('.previous-button,button[aria-label*=\"Previous\"],button[title*=\"Previous\"]');if(b){b.click();return;}var m=document.querySelector('video,audio');if(m){m.currentTime=Math.max(0,m.currentTime-15);}})();"
         instance?.post { instance?.evaluateJavascript(js, null) }
     }
 
@@ -297,208 +270,4 @@ object YtWebHolder {
     fun release() {
         instance?.apply {
             stopLoading()
-            (parent as? ViewGroup)?.removeView(this)
-            destroy()
-        }
-        instance = null
-    }
-}
-
-@Composable
-fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
-    val context = LocalContext.current
-    var progress by remember { mutableIntStateOf(0) }
-    var canBack by remember { mutableStateOf(false) }
-    var canForward by remember { mutableStateOf(false) }
-    var isPlaying by remember { mutableStateOf(true) }
-    var viewKey by remember { mutableIntStateOf(0) }
-    val webView = remember(viewKey) { YtWebHolder.obtain(context, forceRecreate = viewKey > 0) }
-
-    LaunchedEffect(isActive) {
-        if (isActive) {
-            WebAudioService.start(context)
-            YtWebHolder.refreshSurface()
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            (webView.parent as? ViewGroup)?.removeView(webView)
-        }
-    }
-
-    YtWebHolder.onProgress = { progress = it }
-    YtWebHolder.onNavChanged = { b, f ->
-        canBack = b
-        canForward = f
-    }
-
-    BackHandler(enabled = isActive && canBack) {
-        webView.goBack()
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Zoro.Emerald.copy(alpha = 0.28f), Zoro.Black, Zoro.Black),
-                ),
-            )
-            .padding(pad),
-    ) {
-        // Glassmorphic Black-Blue + Wine Red Top Bar
-        Surface(
-            color = Zoro.Charcoal.copy(alpha = 0.94f),
-            shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
-            border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(Zoro.Green.copy(0.65f), Zoro.Crimson.copy(0.75f)))),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(Zoro.Crimson),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "ZORO · YT MUSIC",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Zoro.Text,
-                        )
-                        Text(
-                            "MIDNIGHT SHIELD · AD-BLOCK ACTIVE",
-                            color = Zoro.Green,
-                            fontSize = 9.5.sp,
-                            letterSpacing = 1.2.sp,
-                        )
-                    }
-                    IconButton(onClick = { viewKey += 1 }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Filled.Refresh, "Reset Surface", tint = Zoro.Green)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Zoro.Crimson.copy(alpha = 0.22f))
-                            .border(1.dp, Zoro.Crimson.copy(alpha = 0.6f), RoundedCornerShape(10.dp)),
-                    ) {
-                        IconButton(onClick = { openBraveCustomTab(context) }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Filled.OpenInBrowser, "Brave", tint = Color(0xFFFF6B8B))
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-
-                // Transport / Seek Strip (-15s, Play/Pause, +15s, Back/Forward)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Zoro.Black.copy(alpha = 0.72f))
-                        .border(1.dp, Zoro.Line, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    IconButton(onClick = { if (webView.canGoBack()) webView.goBack() }, enabled = canBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            "Back",
-                            tint = if (canBack) Zoro.Text else Zoro.Muted.copy(0.35f),
-                        )
-                    }
-                    IconButton(onClick = { YtWebHolder.seekBy(-15) }) {
-                        Icon(Icons.Filled.FastRewind, "-15s", tint = Zoro.Green)
-                    }
-                    IconButton(
-                        onClick = {
-                            YtWebHolder.togglePlayPause()
-                            isPlaying = !isPlaying
-                        },
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(Zoro.Crimson, Zoro.Emerald))),
-                    ) {
-                        Icon(
-                            if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            "Play/Pause",
-                            tint = Zoro.Text,
-                        )
-                    }
-                    IconButton(onClick = { YtWebHolder.seekBy(15) }) {
-                        Icon(Icons.Filled.FastForward, "+15s", tint = Zoro.Green)
-                    }
-                    IconButton(onClick = { if (webView.canGoForward()) webView.goForward() }, enabled = canForward) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            "Forward",
-                            tint = if (canForward) Zoro.Text else Zoro.Muted.copy(0.35f),
-                        )
-                    }
-                }
-            }
-        }
-
-        if (progress in 1..99) {
-            LinearProgressIndicator(
-                progress = { progress / 100f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .height(2.dp),
-                color = Zoro.Crimson,
-                trackColor = Zoro.Line,
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .border(1.dp, Zoro.Line, RoundedCornerShape(18.dp))
-                .background(Zoro.Black),
-        ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { webView },
-                update = {
-                    it.visibility = View.VISIBLE
-                    it.onResume()
-                    it.invalidate()
-                    canBack = it.canGoBack()
-                    canForward = it.canGoForward()
-                },
-            )
-        }
-    }
-}
-
-@Composable
-fun PoweredByFooter(modifier: Modifier = Modifier) {
-    Text(
-        text = "Powered by Shozaib Ghausi",
-        color = Zoro.Muted,
-        fontSize = 11.sp,
-        letterSpacing = 0.8.sp,
-        modifier = modifier.padding(vertical = 8.dp),
-    )
-}
-
-fun openBraveCustomTab(context: Context) {
-    val uri = Uri.parse(YT_MUSIC_URL)
-    val colorParams = CustomTabColorSchemeParams.Builder()
-        .setToolbarColor(android.graphics.Color.parseColor("#05070D"))
-        .setNavigationBarColor(android.graphics.Color.parseColor("#05070D"))
-        .build()
-
-    val customTabsIntent = CustomTabsIntent.Builder()
-   
+            
