@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -53,13 +54,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.shozaib.zoro.playback.WebAudioService
+import java.io.ByteArrayInputStream
 
 private const val BRAVE_PACKAGE = "com.brave.browser"
 private const val YT_MUSIC_URL = "https://music.youtube.com"
 private const val MOBILE_UA =
     "Mozilla/5.0 (Linux; Android 15; Nord 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
-// Only click explicit skip/close controls; never force-seek media.currentTime (breaks scrubbing & SPA taps).
+private val AD_HOST_BLOCKLIST = listOf(
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "google-analytics.com",
+    "adservice.google.com",
+    "pagead2.googlesyndication.com",
+    "youtube.com/api/stats/ads",
+    "youtube.com/pagead/",
+    "static.doubleclick.net",
+    "adnxs.com",
+    "taboola.com",
+    "outbrain.com",
+)
+
 private const val SMART_SKIP_JS =
     "(function(){if(window.__zoroSkip)return;window.__zoroSkip=setInterval(function(){" +
         "var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,button[aria-label*=\"Skip\"]');" +
@@ -81,6 +97,11 @@ object YtWebHolder {
     var onProgress: ((Int) -> Unit)? = null
     var onNavChanged: ((canBack: Boolean, canForward: Boolean) -> Unit)? = null
 
+    private fun isBlocked(url: String): Boolean {
+        val lower = url.lowercase()
+        return AD_HOST_BLOCKLIST.any { lower.contains(it) }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun obtain(context: Context): ZoroWebView {
         instance?.let { existing ->
@@ -89,7 +110,6 @@ object YtWebHolder {
         }
 
         val wv = ZoroWebView(context.applicationContext).apply {
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             setBackgroundColor(android.graphics.Color.parseColor("#070908"))
             isClickable = true
             isFocusable = true
@@ -121,20 +141,24 @@ object YtWebHolder {
             }
 
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): WebResourceResponse? {
+                    val url = request?.url?.toString() ?: return null
+                    if (isBlocked(url)) {
+                        return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?,
                 ): Boolean {
                     val url = request?.url ?: return false
-                    val host = url.host?.lowercase().orEmpty()
                     val scheme = url.scheme?.lowercase()
-                    if (scheme == "http" || scheme == "https") {
-                        // Keep YouTube / Google auth inside WebView so song taps and sign-in don't bounce out.
-                        if (host.endsWith("youtube.com") || host.endsWith("google.com") || host.endsWith("gstatic.com")) {
-                            return false
-                        }
-                        return false
-                    }
+                    if (scheme == "http" || scheme == "https") return false
                     return try {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -157,6 +181,14 @@ object YtWebHolder {
 
         instance = wv
         return wv
+    }
+
+    fun refreshSurface() {
+        instance?.post {
+            instance?.onResume()
+            instance?.resumeTimers()
+            instance?.invalidate()
+        }
     }
 
     fun togglePlayPause() {
@@ -209,6 +241,7 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
     LaunchedEffect(isActive) {
         if (isActive) {
             WebAudioService.start(context)
+            YtWebHolder.refreshSurface()
         }
     }
 
@@ -260,7 +293,7 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
                 }
                 Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
                     Text("YT MUSIC", style = MaterialTheme.typography.titleMedium, color = Zoro.Text)
-                    Text("FAST WEB · AUTO-SKIP", color = Zoro.Green, fontSize = 10.sp, letterSpacing = 1.1.sp)
+                    Text("SHIELD WEB · AUTO-SKIP", color = Zoro.Green, fontSize = 10.sp, letterSpacing = 1.1.sp)
                 }
                 IconButton(onClick = { webView.reload() }) {
                     Icon(Icons.Filled.Refresh, "Reload", tint = Zoro.Green)
