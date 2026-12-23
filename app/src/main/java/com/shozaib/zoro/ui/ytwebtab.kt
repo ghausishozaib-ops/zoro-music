@@ -95,50 +95,28 @@ private val SMART_SKIP_AND_REPAINT_JS = """
       if(window.__zoroSkip){clearInterval(window.__zoroSkip);}
       window.__zoroAdWasPlaying=false;
       window.__zoroSkip=setInterval(function(){
-        var btns=document.querySelectorAll(
-          '.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,' +
-          '.ytp-ad-overlay-close-button,.ytp-ad-close-button,' +
-          'button[aria-label*="Skip"],button[aria-label*="skip"]'
-        );
+        var btns=document.querySelectorAll('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-overlay-close-button,.ytp-ad-close-button,button[aria-label*="Skip"],button[aria-label*="skip"]');
         var clicked=false;
-        for(var i=0;i<btns.length;i++){
-          try{btns[i].click();clicked=true;}catch(e){}
-        }
-
-        var adSelectors='.ytp-ad-player-overlay,.ytp-ad-module,.ytp-ad-image-overlay,ytmusic-ad-slot-renderer';
-        document.querySelectorAll(adSelectors).forEach(function(el){
-          el.style.display='none';
-        });
-
+        for(var i=0;i<btns.length;i++){try{btns[i].click();clicked=true;}catch(e){}}
+        document.querySelectorAll('.ytp-ad-player-overlay,.ytp-ad-module,.ytp-ad-image-overlay,ytmusic-ad-slot-renderer').forEach(function(el){el.style.display='none';});
         var v=document.querySelector('video');
         var isAd=!!document.querySelector('.ad-showing,.ytp-ad-player-overlay-instream-info,ytmusic-player-bar[is-ad-playing]');
         if(v){
           if(isAd){
             window.__zoroAdWasPlaying=true;
             v.muted=true;
-            if(isFinite(v.duration)&&v.duration>1){
-              v.currentTime=Math.max(0,v.duration-0.25);
-            }
+            if(isFinite(v.duration)&&v.duration>1){v.currentTime=Math.max(0,v.duration-0.25);}
           }else{
             if(v.playbackRate!==1.0){v.playbackRate=1.0;}
             if(window.__zoroAdWasPlaying){
               v.muted=false;
               window.__zoroAdWasPlaying=false;
-              if(v.paused){
-                v.play().catch(function(){
-                  var p=document.querySelector('#play-pause-button,.play-pause-button,button[aria-label="Play"]');
-                  if(p)p.click();
-                });
-              }
+              if(v.paused){v.play().catch(function(){var p=document.querySelector('#play-pause-button,.play-pause-button,button[aria-label="Play"]');if(p)p.click();});}
             }
           }
         }
-        if(clicked && v && v.paused){
-          v.muted=false;
-          v.play().catch(function(){});
-        }
+        if(clicked&&v&&v.paused){v.muted=false;v.play().catch(function(){});}
       },700);
-
       window.__zoroRepaint=function(){
         document.documentElement.style.backgroundColor='#05070D';
         if(document.body){document.body.style.backgroundColor='#05070D';}
@@ -496,4 +474,12 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
                 .clip(RoundedCornerShape(18.dp))
                 .border(1.dp, Zoro.Line, RoundedCornerShape(18.dp))
                 .background(Zoro.Black),
-       
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { webView },
+                update = {
+                    it.visibility = View.VISIBLE
+                    it.onResume()
+                    it.invalidate()
+              
