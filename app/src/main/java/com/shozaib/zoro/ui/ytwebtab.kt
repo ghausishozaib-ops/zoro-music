@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -31,6 +32,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
@@ -40,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.shozaib.zoro.playback.WebAudioService
 import java.io.ByteArrayInputStream
+import kotlin.math.abs
 
 private const val BRAVE_PACKAGE = "com.brave.browser"
 private const val YT_MUSIC_URL = "https://music.youtube.com"
@@ -85,10 +90,28 @@ private const val SMART_SKIP_JS =
         "},1500);})();"
 
 class ZoroWebView(context: Context) : WebView(context) {
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        if (visibility != View.GONE) {
-            super.onWindowVisibilityChanged(View.VISIBLE)
+    private var downX = 0f
+    private var downY = 0f
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = abs(ev.x - downX)
+                val dy = abs(ev.y - downY)
+                if (dx > dy && dx > 12f) {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
         }
+        return super.onInterceptTouchEvent(ev)
     }
 }
 
@@ -103,13 +126,26 @@ object YtWebHolder {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun obtain(context: Context): ZoroWebView {
-        instance?.let { existing ->
-            (existing.parent as? ViewGroup)?.removeView(existing)
-            return existing
+    fun obtain(context: Context, forceRecreate: Boolean = false): ZoroWebView {
+        if (!forceRecreate) {
+            instance?.let { existing ->
+                (existing.parent as? ViewGroup)?.removeView(existing)
+                existing.onResume()
+                existing.resumeTimers()
+                return existing
+            }
+        } else {
+            instance?.apply {
+                stopLoading()
+                (parent as? ViewGroup)?.removeView(this)
+                destroy()
+            }
+            instance = null
         }
 
-        val wv = ZoroWebView(context.applicationContext).apply {
+        // Use Activity context so GPU/SurfaceView compositing does not turn black on tab switch.
+        val wv = ZoroWebView(context).apply {
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             setBackgroundColor(android.graphics.Color.parseColor("#070908"))
             isClickable = true
             isFocusable = true
@@ -185,10 +221,21 @@ object YtWebHolder {
 
     fun refreshSurface() {
         instance?.post {
+            instance?.visibility = View.VISIBLE
             instance?.onResume()
             instance?.resumeTimers()
+            instance?.requestLayout()
             instance?.invalidate()
         }
+    }
+
+    fun seekBy(seconds: Int) {
+        val js =
+            "(function(){var m=document.querySelector('video,audio');" +
+                "if(m){var t=(m.currentTime||0)+($seconds);" +
+                "if(isFinite(m.duration))t=Math.max(0,Math.min(m.duration,t));" +
+                "else t=Math.max(0,t);m.currentTime=t;}})();"
+        instance?.post { instance?.evaluateJavascript(js, null) }
     }
 
     fun togglePlayPause() {
@@ -224,6 +271,7 @@ object YtWebHolder {
     fun release() {
         instance?.apply {
             stopLoading()
+            (parent as? ViewGroup)?.removeView(this)
             destroy()
         }
         instance = null
@@ -236,12 +284,19 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
     var progress by remember { mutableIntStateOf(0) }
     var canBack by remember { mutableStateOf(false) }
     var canForward by remember { mutableStateOf(false) }
-    val webView = remember { YtWebHolder.obtain(context) }
+    var viewKey by remember { mutableIntStateOf(0) }
+    val webView = remember(viewKey) { YtWebHolder.obtain(context, forceRecreate = viewKey > 0) }
 
     LaunchedEffect(isActive) {
         if (isActive) {
             WebAudioService.start(context)
             YtWebHolder.refreshSurface()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            (webView.parent as? ViewGroup)?.removeView(webView)
         }
     }
 
@@ -273,9 +328,9 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 IconButton(onClick = { if (webView.canGoBack()) webView.goBack() }, enabled = canBack) {
                     Icon(
@@ -291,12 +346,20 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
                         tint = if (canForward) Zoro.Text else Zoro.Muted.copy(alpha = 0.4f),
                     )
                 }
-                Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
-                    Text("YT MUSIC", style = MaterialTheme.typography.titleMedium, color = Zoro.Text)
-                    Text("SHIELD WEB · AUTO-SKIP", color = Zoro.Green, fontSize = 10.sp, letterSpacing = 1.1.sp)
+                IconButton(onClick = { YtWebHolder.seekBy(-15) }) {
+                    Icon(Icons.Filled.FastRewind, "Back 15s", tint = Zoro.Green)
                 }
-                IconButton(onClick = { webView.reload() }) {
-                    Icon(Icons.Filled.Refresh, "Reload", tint = Zoro.Green)
+                IconButton(onClick = { YtWebHolder.seekBy(15) }) {
+                    Icon(Icons.Filled.FastForward, "Forward 15s", tint = Zoro.Green)
+                }
+                Column(modifier = Modifier.weight(1f).padding(start = 2.dp)) {
+                    Text("YT MUSIC", style = MaterialTheme.typography.titleMedium, color = Zoro.Text)
+                    Text("SHIELD · 15S SEEK", color = Zoro.Green, fontSize = 10.sp, letterSpacing = 0.9.sp)
+                }
+                IconButton(onClick = {
+                    viewKey += 1
+                }) {
+                    Icon(Icons.Filled.Refresh, "Reset View", tint = Zoro.Green)
                 }
                 IconButton(onClick = { openBraveCustomTab(context) }) {
                     Icon(Icons.Filled.OpenInBrowser, "Open in Brave", tint = Zoro.Crimson)
@@ -318,6 +381,9 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
                 modifier = Modifier.fillMaxSize(),
                 factory = { webView },
                 update = {
+                    it.visibility = View.VISIBLE
+                    it.onResume()
+                    it.invalidate()
                     canBack = it.canGoBack()
                     canForward = it.canGoForward()
                 },
