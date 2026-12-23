@@ -66,7 +66,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.shozaib.zoro.playback.WebAudioService
 import java.io.ByteArrayInputStream
 import kotlin.math.abs
 
@@ -79,8 +78,6 @@ private val AD_HOST_BLOCKLIST = listOf(
     "doubleclick.net",
     "googlesyndication.com",
     "googleadservices.com",
-    "google-analytics.com",
-    "adservice.google.com",
     "pagead2.googlesyndication.com",
     "youtube.com/api/stats/ads",
     "youtube.com/pagead/",
@@ -90,42 +87,30 @@ private val AD_HOST_BLOCKLIST = listOf(
     "outbrain.com",
 )
 
-private val SMART_SKIP_AND_REPAINT_JS = """
+private val SMART_SKIP_JS = """
     (function(){
-      if(window.__zoroSkip){clearInterval(window.__zoroSkip);}
-      window.__zoroAdWasPlaying=false;
-      window.__zoroSkip=setInterval(function(){
-        var btns=document.querySelectorAll('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-overlay-close-button,.ytp-ad-close-button,button[aria-label*="Skip"],button[aria-label*="skip"]');
-        var clicked=false;
-        for(var i=0;i<btns.length;i++){try{btns[i].click();clicked=true;}catch(e){}}
-        document.querySelectorAll('.ytp-ad-player-overlay,.ytp-ad-module,.ytp-ad-image-overlay,ytmusic-ad-slot-renderer').forEach(function(el){el.style.display='none';});
+      if(window.__luffySkip){clearInterval(window.__luffySkip);}
+      var wasAd=false;
+      window.__luffySkip=setInterval(function(){
+        var btns=document.querySelectorAll('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-overlay-close-button,button[aria-label*="Skip"]');
+        for(var i=0;i<btns.length;i++){try{btns[i].click();}catch(e){}}
+        document.querySelectorAll('.ytp-ad-player-overlay,.ytp-ad-module,ytmusic-ad-slot-renderer').forEach(function(el){
+          el.style.display='none';
+        });
         var v=document.querySelector('video');
-        var isAd=!!document.querySelector('.ad-showing,.ytp-ad-player-overlay-instream-info,ytmusic-player-bar[is-ad-playing]');
+        var isAd=!!document.querySelector('.ad-showing,ytmusic-player-bar[is-ad-playing]');
         if(v){
           if(isAd){
-            window.__zoroAdWasPlaying=true;
+            wasAd=true;
             v.muted=true;
-            if(isFinite(v.duration)&&v.duration>1){v.currentTime=Math.max(0,v.duration-0.25);}
-          }else{
-            if(v.playbackRate!==1.0){v.playbackRate=1.0;}
-            if(window.__zoroAdWasPlaying){
-              v.muted=false;
-              window.__zoroAdWasPlaying=false;
-              if(v.paused){v.play().catch(function(){var p=document.querySelector('#play-pause-button,.play-pause-button,button[aria-label="Play"]');if(p)p.click();});}
-            }
+          }else if(wasAd){
+            wasAd=false;
+            v.muted=false;
+            v.playbackRate=1.0;
+            if(v.paused){v.play().catch(function(){});}
           }
         }
-        if(clicked&&v&&v.paused){v.muted=false;v.play().catch(function(){});}
-      },700);
-      window.__zoroRepaint=function(){
-        document.documentElement.style.backgroundColor='#05070D';
-        if(document.body){document.body.style.backgroundColor='#05070D';}
-        var app=document.querySelector('ytmusic-app,ytmusic-app-layout');
-        if(app){app.style.transform='translateZ(0)';requestAnimationFrame(function(){app.style.transform='';});}
-        var v=document.querySelector('video');
-        if(v){v.style.visibility='visible';v.style.opacity='1';}
-      };
-      window.__zoroRepaint();
+      },800);
     })();
 """.trimIndent()
 
@@ -247,7 +232,7 @@ object YtWebHolder {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     onNavChanged?.invoke(view?.canGoBack() == true, view?.canGoForward() == true)
-                    view?.evaluateJavascript(SMART_SKIP_AND_REPAINT_JS, null)
+                    view?.evaluateJavascript(SMART_SKIP_JS, null)
                     CookieManager.getInstance().flush()
                 }
             }
@@ -269,7 +254,6 @@ object YtWebHolder {
                 wv.visibility = View.VISIBLE
                 wv.requestLayout()
                 wv.invalidate()
-                wv.evaluateJavascript("window.__zoroRepaint&&window.__zoroRepaint();", null)
             }, 60L)
         }
     }
@@ -288,19 +272,18 @@ object YtWebHolder {
 
     fun nextTrack() {
         val js =
-            "(function(){var b=document.querySelector('.next-button,button[aria-label*=\"Next\"],button[title*=\"Next\"]');if(b){b.click();return;}var m=document.querySelector('video,audio');if(m&&isFinite(m.duration)){m.currentTime=Math.min(m.duration,m.currentTime+15);}})();"
+            "(function(){var b=document.querySelector('.next-button,button[aria-label*=\"Next\"]');if(b)b.click();})();"
         instance?.post { instance?.evaluateJavascript(js, null) }
     }
 
     fun previousTrack() {
         val js =
-            "(function(){var b=document.querySelector('.previous-button,button[aria-label*=\"Previous\"],button[title*=\"Previous\"]');if(b){b.click();return;}var m=document.querySelector('video,audio');if(m){m.currentTime=Math.max(0,m.currentTime-15);}})();"
+            "(function(){var b=document.querySelector('.previous-button,button[aria-label*=\"Previous\"]');if(b)b.click();})();"
         instance?.post { instance?.evaluateJavascript(js, null) }
     }
 
     fun pause() {
-        val js =
-            "(function(){var m=document.querySelector('video,audio');if(m&&!m.paused)m.pause();})();"
+        val js = "(function(){var m=document.querySelector('video,audio');if(m&&!m.paused)m.pause();})();"
         instance?.post { instance?.evaluateJavascript(js, null) }
     }
 
@@ -326,7 +309,7 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
 
     LaunchedEffect(isActive) {
         if (isActive) {
-            WebAudioService.start(context)
+            // WebAudioService.start(context)
             YtWebHolder.refreshSurface()
         }
     }
