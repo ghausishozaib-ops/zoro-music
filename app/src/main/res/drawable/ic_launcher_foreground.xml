@@ -5,22 +5,15 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Hat crown -->
     <path
         android:fillColor="#E9C46A"
         android:pathData="M30,54 C30,36 78,36 78,54 L74,58 L34,58 Z" />
-
-    <!-- Red ribbon -->
     <path
         android:fillColor="#B81D4B"
         android:pathData="M31,52 L77,52 L78,59 L30,59 Z" />
-
-    <!-- Wide straw brim -->
     <path
         android:fillColor="#F2D079"
         android:pathData="M14,62 C34,55 74,55 94,62 C95,66 90,69 84,69 C64,65 44,65 24,69 C18,69 13,66 14,62 Z" />
-
-    <!-- Subtle dark rim outline -->
     <path
         android:fillColor="#05070D"
         android:fillAlpha="0.22"
