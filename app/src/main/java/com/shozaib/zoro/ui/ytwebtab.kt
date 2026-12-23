@@ -84,6 +84,9 @@ private val AD_HOST_BLOCKLIST = listOf(
     "pagead2.googlesyndication.com",
     "youtube.com/api/stats/ads",
     "youtube.com/pagead/",
+    "youtube.com/ptracking",
+    "youtube.com/get_midroll_info",
+    "music.youtube.com/youtubei/v1/reel",
     "static.doubleclick.net",
     "adnxs.com",
     "taboola.com",
@@ -94,11 +97,32 @@ private val SMART_SKIP_AND_REPAINT_JS = """
     (function(){
       if(!window.__zoroSkip){
         window.__zoroSkip=setInterval(function(){
-          var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,button[aria-label*="Skip"]');
-          if(b)b.click();
-          var c=document.querySelector('.ytp-ad-overlay-close-button');
-          if(c)c.click();
-        },1200);
+          var btns=document.querySelectorAll(
+            '.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,' +
+            '.ytp-ad-overlay-close-button,.ytp-ad-close-button,' +
+            'button[aria-label*="Skip"],button[aria-label*="skip"],' +
+            'ytmusic-mealbar-promo-renderer button'
+          );
+          for(var i=0;i<btns.length;i++){try{btns[i].click();}catch(e){}}
+
+          var adSelectors='.ytp-ad-player-overlay,.ytp-ad-module,.ytp-ad-image-overlay,ytmusic-ad-slot-renderer,ytm-promoted-sparkles-web-renderer';
+          document.querySelectorAll(adSelectors).forEach(function(el){
+            el.style.display='none';
+          });
+
+          var v=document.querySelector('video');
+          var isAd=!!document.querySelector('.ad-showing,.ytp-ad-player-overlay-instream-info,ytmusic-player-bar[is-ad-playing]');
+          if(v){
+            if(isAd){
+              v.muted=true;
+              v.playbackRate=16.0;
+              if(isFinite(v.duration)&&v.duration>0.5){v.currentTime=v.duration-0.1;}
+            }else if(v.playbackRate===16.0){
+              v.playbackRate=1.0;
+              v.muted=false;
+            }
+          }
+        },600);
       }
       window.__zoroRepaint=function(){
         document.documentElement.style.backgroundColor='#05070D';
@@ -145,6 +169,7 @@ object YtWebHolder {
 
     private fun isBlocked(url: String): Boolean {
         val lower = url.lowercase()
+        if (lower.contains("googlevideo.com/videoplayback")) return false
         return AD_HOST_BLOCKLIST.any { lower.contains(it) }
     }
 
@@ -468,38 +493,4 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
                     canForward = it.canGoForward()
                 },
             )
-        }
-    }
-}
-
-@Composable
-fun PoweredByFooter(modifier: Modifier = Modifier) {
-    Text(
-        text = "Powered by Shozaib Ghausi",
-        color = Zoro.Muted,
-        fontSize = 11.sp,
-        letterSpacing = 0.8.sp,
-        modifier = modifier.padding(vertical = 8.dp),
-    )
-}
-
-fun openBraveCustomTab(context: Context) {
-    val uri = Uri.parse(YT_MUSIC_URL)
-    val colorParams = CustomTabColorSchemeParams.Builder()
-        .setToolbarColor(android.graphics.Color.parseColor("#05070D"))
-        .setNavigationBarColor(android.graphics.Color.parseColor("#05070D"))
-        .build()
-
-    val customTabsIntent = CustomTabsIntent.Builder()
-        .setDefaultColorSchemeParams(colorParams)
-        .setShowTitle(true)
-        .setUrlBarHidingEnabled(true)
-        .build()
-
-    customTabsIntent.intent.setPackage(BRAVE_PACKAGE)
-    try {
-        customTabsIntent.launchUrl(context, uri)
-    } catch (_: Exception) {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-    }
-}
+       
