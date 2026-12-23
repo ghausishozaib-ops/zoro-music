@@ -482,4 +482,42 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
                     it.visibility = View.VISIBLE
                     it.onResume()
                     it.invalidate()
-              
+                    canBack = it.canGoBack()
+                    canForward = it.canGoForward()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+fun PoweredByFooter(modifier: Modifier = Modifier) {
+    Text(
+        text = "Powered by Shozaib Ghausi",
+        color = Zoro.Muted,
+        fontSize = 11.sp,
+        letterSpacing = 0.8.sp,
+        modifier = modifier.padding(vertical = 8.dp),
+    )
+}
+
+fun openBraveCustomTab(context: Context) {
+    val uri = Uri.parse(YT_MUSIC_URL)
+    val colorParams = CustomTabColorSchemeParams.Builder()
+        .setToolbarColor(android.graphics.Color.parseColor("#05070D"))
+        .setNavigationBarColor(android.graphics.Color.parseColor("#05070D"))
+        .build()
+
+    val customTabsIntent = CustomTabsIntent.Builder()
+        .setDefaultColorSchemeParams(colorParams)
+        .setShowTitle(true)
+        .setUrlBarHidingEnabled(true)
+        .build()
+
+    customTabsIntent.intent.setPackage(BRAVE_PACKAGE)
+    try {
+        customTabsIntent.launchUrl(context, uri)
+    } catch (_: Exception) {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+    }
+}
