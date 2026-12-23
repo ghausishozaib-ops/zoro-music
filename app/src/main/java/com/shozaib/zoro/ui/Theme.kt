@@ -12,9 +12,14 @@ import androidx.compose.ui.unit.sp
 object Zoro {
     val Black = Color(0xFF05070D)          // Deep obsidian-blue base
     val Charcoal = Color(0xFF0B1020)       // Elevated midnight navy
+    val SurfaceElevated = Color(0xFF10182C)
+    val AuraSurface = Color(0xFF141E36)
+
     val Emerald = Color(0xFF16325B)        // Royal sapphire glow
     val Green = Color(0xFF4EA8FF)          // Electric ice-blue primary accent
+    val Violet = Color(0xFF7A5CFF)         // Compatibility alias for existing UI
     val Crimson = Color(0xFFB81D4B)        // Wine red accent
+
     val Text = Color(0xFFF3F6FC)           // Crisp silver-white
     val Muted = Color(0xFF8E9BB5)          // Cool slate gray
     val Line = Color(0xFF1E2B47)           // Subtle hairline border
@@ -27,10 +32,13 @@ private val ZoroDarkScheme = darkColorScheme(
     onPrimary = Zoro.Black,
     secondary = Zoro.Crimson,
     onSecondary = Zoro.Text,
+    tertiary = Zoro.Violet,
     background = Zoro.Black,
     onBackground = Zoro.Text,
     surface = Zoro.Charcoal,
     onSurface = Zoro.Text,
+    surfaceVariant = Zoro.SurfaceElevated,
+    onSurfaceVariant = Zoro.Muted,
     outline = Zoro.Line,
 )
 
