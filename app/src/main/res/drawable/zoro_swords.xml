@@ -1,19 +1,8 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="200dp" android:height="200dp"
-    android:viewportWidth="200" android:viewportHeight="200">
-    <group android:pivotX="100" android:pivotY="190" android:rotation="-24">
-        <path android:fillColor="#00C853" android:pathData="M100,8 L106,22 L106,150 L94,150 Z" />
-        <path android:fillColor="#00C853" android:pathData="M84,150 H116 V156 H84 Z" />
-        <path android:fillColor="#00C853" android:pathData="M96,156 H104 V192 H96 Z" />
-    </group>
-    <group android:pivotX="100" android:pivotY="190" android:rotation="24">
-        <path android:fillColor="#00C853" android:pathData="M100,8 L106,22 L106,150 L94,150 Z" />
-        <path android:fillColor="#00C853" android:pathData="M84,150 H116 V156 H84 Z" />
-        <path android:fillColor="#00C853" android:pathData="M96,156 H104 V192 H96 Z" />
-    </group>
-    <group android:pivotX="100" android:pivotY="190" android:rotation="0">
-        <path android:fillColor="#008F52" android:pathData="M100,0 L107,16 L107,150 L93,150 Z" />
-        <path android:fillColor="#008F52" android:pathData="M82,150 H118 V157 H82 Z" />
-        <path android:fillColor="#008F52" android:pathData="M95,157 H105 V194 H95 Z" />
-    </group>
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="135"
+        android:endColor="#6D7F3A"
+        android:startColor="#F4B886" />
+</shape>
