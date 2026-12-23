@@ -116,6 +116,11 @@ class ZoroWebView(context: Context) : WebView(context) {
     private var downX = 0f
     private var downY = 0f
 
+    // Keep the page "visible" to the web engine so audio continues in the background.
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(View.VISIBLE)
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -169,6 +174,7 @@ object YtWebHolder {
 
         val wv = ZoroWebView(context).apply {
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             setBackgroundColor(android.graphics.Color.parseColor("#05070D"))
             isClickable = true
             isFocusable = true
@@ -307,7 +313,10 @@ fun YtWebScreen(pad: PaddingValues, isActive: Boolean) {
 
     LaunchedEffect(isActive) {
         if (isActive) {
-            // WebAudioService.start(context)
+            try {
+                com.shozaib.zoro.playback.WebAudioService.start(context)
+            } catch (_: Exception) {
+            }
             YtWebHolder.refreshSurface()
         }
     }
